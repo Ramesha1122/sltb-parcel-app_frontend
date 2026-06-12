@@ -63,15 +63,21 @@ export default function BookParcelScreen() {
   const [selectedBusId, setSelectedBusId] = useState('');
   const [selectedBusObject, setSelectedBusObject] = useState<BusType | null>(null);
 
+  // 🎯 FIXED: ඇප් එක ක්‍රියාත්මක වන විටම Default අගය ලෙස අද දින String එක සකසයි (LKR 0.00 සහ බර ගැටලුව මඟහැරීමට)
+  const todayString = new Date().toISOString().split('T')[0];
+  const initialDate = new Date();
+  const initialDateText = `${String(initialDate.getDate()).padStart(2, '0')}/${String(initialDate.getMonth() + 1).padStart(2, '0')}/${initialDate.getFullYear()}`;
+
   const [showCalendarModal, setShowCalendarModal] = useState(false);
-  const [dateText, setDateText] = useState('dd/mm/yyyy');
-  const [selectedFormattedDate, setSelectedFormattedDate] = useState('');
+  const [dateText, setDateText] = useState(initialDateText);
+  const [selectedFormattedDate, setSelectedFormattedDate] = useState(todayString);
 
   const [selectedCategory, setSelectedCategory] = useState('Other'); 
   const [weightKg, setWeightKg] = useState('1'); 
   const [lengthCm, setLengthCm] = useState('');
   const [widthCm, setWidthCm] = useState('');
   const [heightCm, setHeightCm] = useState('');
+  const [notes, setNotes] = useState('');
 
   // Holders
   const [savedParcelData, setSavedParcelData] = useState<any>(null);
@@ -92,46 +98,137 @@ export default function BookParcelScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // IP configuration server pipeline node corridor
+  const SERVER_IP = '192.168.43.19';
+
+  // 🎯 DATE-WISE FETCH METHOD UTILITY
+  const fetchBusesBySpecificDate = async (targetDate: string, currentRouteId?: string, silent?: boolean) => {
+    try {
+      if (!silent) setIsLoading(true);
+      const busResponse = await fetch(`http://${SERVER_IP}:5000/api/bookings/buses/all?date=${targetDate}`);
+      const busData = await busResponse.json();
+      
+      if (busResponse.ok) {
+        setAllBuses(busData);
+        // දත්ත ලැබුණු සැනින් කාලසටහන නැවත පෙරීම (Filter) සිදු කරයි
+        const activeRouteId = currentRouteId || selectedRouteId;
+        if (activeRouteId) {
+          updateBusTimeTable(activeRouteId, targetDate, busData);
+        }
+      }
+    } catch (error) {
+      console.error("Failed to fetch date-specific bus weights:", error);
+    } finally {
+      if (!silent) setIsLoading(false);
+    }
+  };
+
   useEffect(() => {
     const fetchInitialData = async () => {
       try {
-        const routeResponse = await fetch('http://192.168.43.19:5000/api/routes/all');
+        const routeResponse = await fetch(`http://${SERVER_IP}:5000/api/routes/all`);
         const routeData = await routeResponse.json();
-        const busResponse = await fetch('http://192.168.43.19:5000/api/buses/all');
-        const busData = await busResponse.json();
-
         if (routeResponse.ok) setRoutes(routeData);
-        if (busResponse.ok) setAllBuses(busData);
-      } catch (error) { console.error(error); } finally { setIsLoading(false); }
+
+        // 🎯 FIXED: මුල්ම වාරයේදීම අද දිනට අදාළව නියමිත Query පරාමිතිය සහිතව බස් දත්ත ලබා ගනී
+        await fetchBusesBySpecificDate(todayString);
+      } catch (error) { 
+        console.error("Fetch Initial Parameters Failed:", error); 
+        setIsLoading(false);
+      }
     };
     fetchInitialData();
   }, []);
 
+  // 🎯 DYNAMIC DATE & TIME FILTERING ENGINE
+  const updateBusTimeTable = (routeId: string, formattedDate: string, latestBusesList?: BusType[]) => {
+    if (!routeId) return;
+
+    const busesSource = latestBusesList || allBuses;
+    const matchedBuses = busesSource.filter(bus => (bus.routeId?._id || bus.routeId) === routeId);
+    
+    const currentHour = new Date().getHours();
+    const currentMinute = new Date().getMinutes();
+
+    let finalBusesList = [];
+
+    // 1. පරිශීලකයා තෝරාගෙන ඇත්තේ අද දිනය නම්, දැනට පවතින වේලාවට වඩා ඉදිරියෙන් ඇති බස් පමණක් පෙන්වයි
+    if (formattedDate === todayString) {
+      finalBusesList = matchedBuses.filter(bus => {
+        if (!bus.departureTime) return false;
+        
+        const [time, modifier] = bus.departureTime.split(' ');
+        let [hours, minutes] = time.split(':').map(Number);
+        
+        if (modifier === 'PM' && hours < 12) hours += 12;
+        if (modifier === 'AM' && hours === 12) hours = 0;
+
+        if (hours > currentHour) return true;
+        if (hours === currentHour && minutes > currentMinute) return true;
+        return false;
+      });
+    } else {
+      // 2. පරිශීලකයා තෝරාගෙන ඇත්තේ හෙට හෝ ඉදිරි දිනයක් නම්, සියලුම බස් පෙන්වයි
+      finalBusesList = matchedBuses;
+    }
+
+    setFilteredBuses(finalBusesList.map(b => ({ label: b.departureTime, value: b._id, time: b.departureTime })));
+  };
+
+  // Route එක සිලෙක්ට් කරන විට ක්‍රියාත්මක වේ
   const handleRouteSelection = (routeId: string) => {
-    setSelectedRouteId(routeId); setSelectedBusId(''); setSelectedBusObject(null);
+    setSelectedRouteId(routeId); 
+    setSelectedBusId(''); 
+    setSelectedBusObject(null);
+    
     const currentRoute = routes.find(r => r._id === routeId);
-    if (currentRoute) { setPickupLocation(currentRoute.origin); setDeliveryLocation(currentRoute.destination); }
-    const matchedBuses = allBuses.filter(bus => (bus.routeId?._id || bus.routeId) === routeId);
-    setFilteredBuses(matchedBuses.map(b => ({ label: b.departureTime, value: b._id, time: b.departureTime })));
+    if (currentRoute) { 
+      setPickupLocation(currentRoute.origin); 
+      setDeliveryLocation(currentRoute.destination); 
+    }
+    
+    const targetDate = selectedFormattedDate || todayString;
+    updateBusTimeTable(routeId, targetDate);
   };
 
-  const handleDaySelect = (day: any) => {
+  // දින දර්ශනයෙන් දිනයක් සිලෙක්ට් කරන විට ක්‍රියාත්මක වේ
+  const handleDaySelect = async (day: any) => {
     const [year, month, date] = day.dateString.split('-');
-    setDateText(`${date}/${month}/${year}`); setSelectedFormattedDate(day.dateString); setShowCalendarModal(false); 
+    setDateText(`${date}/${month}/${year}`); 
+    setSelectedFormattedDate(day.dateString); 
+    setShowCalendarModal(false); 
+    
+    // දින මාරු වූ සැනින් ඩේටාබේස් එකෙන් එම දවසේ සැබෑ බර ඇදලා ගනී 🔄
+    await fetchBusesBySpecificDate(day.dateString, selectedRouteId);
   };
 
+  // සජීවීව තෝරාගත් බස් රථයේ වත්මන් දිනට අදාළ ඉතිරි ධාරිතාවය ගණනය කිරීම
   const capacity = (() => {
     if (!selectedBusObject) return { total: 70, used: 0, remaining: 70, percentage: 0 };
     let total = 0; let used = 0;
     if (selectedCategory === 'Documents') { total = selectedBusObject.documentCapacity || 10; used = selectedBusObject.documentUsedWeight || 0; }
     else if (selectedCategory === 'Fragile') { total = selectedBusObject.fragileCapacity || 20; used = selectedBusObject.fragileUsedWeight || 0; }
     else { total = selectedBusObject.otherCapacity || 70; used = selectedBusObject.otherUsedWeight || 0; }
-    return { total, used, remaining: total - used, percentage: Math.min((used / total) * 100, 100) };
+    return { total, used, remaining: Math.max(total - used, 0), percentage: Math.min((used / total) * 100, 100) };
   })();
+
+  // 🎯 සිලෙක්ට් කරගත් බස් රථය වෙනස් වන විට capacity object එක refresh කිරීමට useEffect එකක්
+  useEffect(() => {
+    if (selectedBusId) {
+      const bObj = allBuses.find(b => b._id === selectedBusId);
+      if (bObj) setSelectedBusObject(bObj);
+    }
+  }, [allBuses, selectedBusId]);
 
   const handleNextStep = () => {
     if (!senderName || !senderPhone || !receiverName || !receiverPhone || !selectedRouteId || !selectedBusId || !weightKg) {
       Alert.alert("Missing Fields", "Please fulfill all required fields.");
+      return;
+    }
+
+    // Capacity Pre-Validation Guard Check
+    if (Number(weightKg) > capacity.remaining) {
+      Alert.alert("Cargo Overflow 🚨", `The chosen bus category section only has ${capacity.remaining.toFixed(1)}kg remaining for this date.`);
       return;
     }
 
@@ -149,7 +246,8 @@ export default function BookParcelScreen() {
     setFareDetails({
       weightCharge: `Rs. ${wCharge}.00`,
       distanceCharge: `Rs. ${dCharge}.00`,
-      totalFare: `Rs. ${total}.00`
+      totalFare: `Rs. ${total}.00`,
+      rawNumericTotal: total 
     });
 
     setCurrentStep(2); 
@@ -163,74 +261,65 @@ export default function BookParcelScreen() {
 
     setIsSubmitting(true);
     const generatedParcelId = `PAR${Math.floor(100000 + Math.random() * 900000)}`;
-    const generatedPaymentId = `PAY${Math.floor(100000 + Math.random() * 900000)}`;
+    const generatedBookingId = `BKG${Math.floor(100000 + Math.random() * 900000)}`;
     const parsedWeight = Number(weightKg);
-    const parsedLength = lengthCm ? Number(lengthCm) : null;
-    const parsedWidth = widthCm ? Number(widthCm) : null;
-    const parsedHeight = heightCm ? Number(heightCm) : null;
-    const totalAmount = fareDetails?.totalFare ? Number(fareDetails.totalFare.replace(/[^0-9\.]/g, '')) : 0;
-    const routeObj = routes.find(r => r._id === selectedRouteId);
+    const parsedLength = lengthCm ? Number(lengthCm) : 0;
+    const parsedWidth = widthCm ? Number(widthCm) : 0;
+    const parsedHeight = heightCm ? Number(heightCm) : 0;
+    const totalAmount = fareDetails?.rawNumericTotal || 450;
 
     const jointPayload = {
+      bookingId: generatedBookingId,
       parcelId: generatedParcelId,
-      bookingId: `BKG${Math.floor(100000 + Math.random() * 900000)}`,
-      senderId: '200182701040',
-      senderName: senderName.trim(),
-      senderPhone: senderPhone.trim(),
+      customerId: '200182701040', 
+      customerName: senderName.trim(),
+      customerPhone: senderPhone.trim(),
+      senderEmail: 'hiruniramesha8@gmail.com',
       receiverName: receiverName.trim(),
       receiverPhone: receiverPhone.trim(),
-      receiverEmail: receiverEmail.trim(),
+      receiverEmail: receiverEmail.trim() || 'hiruniramesha8@gmail.com',
       routeId: selectedRouteId,
       busId: selectedBusId,
+      scheduledDate: selectedFormattedDate ? new Date(selectedFormattedDate).toISOString() : new Date().toISOString(),
       category: selectedCategory,
-      pickupLocation: pickupLocation,
-      deliveryLocation: deliveryLocation,
-      routeName: routeObj?.routeName || '',
       weightKg: parsedWeight,
       lengthCm: parsedLength,
       widthCm: parsedWidth,
       heightCm: parsedHeight,
-      estimatedArrival: selectedFormattedDate ? new Date(selectedFormattedDate).toISOString() : null,
-      weightCharge: fareDetails?.weightCharge || '',
-      distanceCharge: fareDetails?.distanceCharge || '',
-      serviceFee: 'Rs. 20.00',
-      totalFare: fareDetails?.totalFare || `Rs. ${totalAmount}.00`,
-      paymentId: generatedPaymentId,
+      fareAmount: totalAmount, 
       paymentMethod: paymentMethod === 'Online' ? 'Card' : 'Cash',
-      paymentMode: paymentMethod,
-      paymentType: paymentMethod === 'Online' ? 'Card' : 'Cash',
-      paymentStatus: paymentMethod === 'Online' ? 'Paid' : 'Pending',
-      paymentAmount: totalAmount,
-      paymentDetails: paymentMethod === 'Online' ? {
-        cardNumber: cardNumber.replace(/\s+/g, ''),
-        cardName: cardName.trim(),
-        expiryDate: expiryDate.trim(),
-        cvv: cvv.trim()
-      } : null
+      bookingStatus: 'Confirmed',
+      transactionId: paymentMethod === 'Online' ? `TXN-${generatedBookingId}` : null,
+      notes: notes || 'N/A'
     };
 
     try {
-      const response = await fetch('http://192.168.43.19:5000/api/parcels/create', {
+      const response = await fetch(`http://${SERVER_IP}:5000/api/bookings/create`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(jointPayload)
       });
       const result = await response.json();
 
-      if (response.status === 201) {
+      if (response.status === 201 && result.success) {
         setSavedParcelData(result.parcel);
         setCompletedPaymentData(result.payment);
+        
+        // 🎯 FIXED: බුකින් එක වුණු සැනින්, ඩේටාබේස් එකේ අලුත්ම Capacity තත්ත්වය සජීවීව නැවත ලබා ගනී (Refetch Pipeline)
+        await fetchBusesBySpecificDate(selectedFormattedDate, selectedRouteId, true);
+        
         setCurrentStep(3); 
       } else {
-        Alert.alert("Rejected 🛑", result.message);
+        Alert.alert("Rejected 🛑", result.message || "Manifest aggregation declined.");
       }
-    } catch {
+    } catch (err) {
       Alert.alert("Offline Timeout", "Cannot reach server network corridor node.");
     } finally { setIsSubmitting(false); }
   };
 
-  // 🚀 🎯 FIXED: ADDED DASHBOARD ROUTE NAVIGATION REDIRECT METHOD
-  const handleBackToDashboard = () => {
+  const handleBackToDashboard = async () => {
+    // ඩෑෂ්බෝඩ් එකට යාමට පෙර වත්මන් දිනට අදාළ දත්ත නැවත වරක් සර්වර් එකෙන් යාවත්කාලීන කරයි
+    await fetchBusesBySpecificDate(selectedFormattedDate || todayString, selectedRouteId, true);
     resetFormFields();
     setCurrentStep(1); 
     router.replace('/(customer)/dashboard'); 
@@ -279,8 +368,8 @@ export default function BookParcelScreen() {
             .header-banner h1 { margin: 0; font-size: 24px; font-weight: bold; letter-spacing: 0.5px; }
             .header-banner p { margin: 4px 0 0 0; font-size: 13px; opacity: 0.9; }
             .meta-section { display: flex; justify-content: space-between; margin-bottom: 20px; padding: 12px; background: #FFF; border-radius: 6px; border: 1px solid #E5E7EB; }
-            .meta-column h3 { margin: 0 0 4px 0; font-size: 11px; color: #6B7280; text-transform: uppercase; }
-            .meta-column p { margin: 0; font-size: 15px; font-weight: bold; color: #111827; }
+            .meta-section .meta-column h3 { margin: 0 0 4px 0; font-size: 11px; color: #6B7280; text-transform: uppercase; }
+            .meta-section .meta-column p { margin: 0; font-size: 15px; font-weight: bold; color: #111827; }
             .section-title { font-size: 16px; font-weight: bold; color: #7A0000; border-bottom: 2px solid #7A0000; padding-bottom: 4px; margin-top: 20px; margin-bottom: 10px; text-transform: uppercase; }
             .info-grid { width: 100%; border-collapse: collapse; margin-bottom: 20px; background: #FFF; border-radius: 6px; overflow: hidden; border: 1px solid #E5E7EB; }
             .info-grid th { background-color: #F3F4F6; color: #374151; font-weight: bold; text-align: left; padding: 10px; font-size: 13px; border-bottom: 1px solid #E5E7EB; }
@@ -375,14 +464,14 @@ export default function BookParcelScreen() {
     }
   };
 
+  // 🎯 FIXED: resetFormFields වලදී දින විස්තර අද දිනටම රීසෙට් වන පරිදි සකසා ඇත
   const resetFormFields = () => {
     setReceiverName(''); setReceiverPhone('');setReceiverEmail(''); setWeightKg('1'); setLengthCm(''); setWidthCm(''); setHeightCm('');
-    setSelectedRouteId(''); setSelectedBusId(''); setSelectedBusObject(null); setDateText('dd/mm/yyyy'); setSelectedFormattedDate('');
+    setSelectedRouteId(''); setSelectedBusId(''); setSelectedBusObject(null); 
+    setDateText(initialDateText); setSelectedFormattedDate(todayString);
     setPickupLocation(''); setDeliveryLocation(''); setCardNumber(''); setCardName(''); setExpiryDate(''); setCvv(''); setIsAgreed(false);
-    setSavedParcelData(null); setFareDetails(null); setCompletedPaymentData(null);
+    setSavedParcelData(null); setFareDetails(null); setCompletedPaymentData(null); setNotes('');
   };
-
-  const todayString = new Date().toISOString().split('T')[0];
 
   if (isLoading) {
     return (
@@ -432,6 +521,7 @@ export default function BookParcelScreen() {
           <TextInput style={styles.textInput} placeholder="Ex+94 71 XX XX XXX" placeholderTextColor="#A1A1AA" keyboardType="phone-pad" value={receiverPhone} onChangeText={setReceiverPhone} />
           <Text style={styles.inputLabel}>Receiver Email</Text>
           <TextInput style={styles.textInput} placeholder="Enter receiver email" placeholderTextColor="#A1A1AA" keyboardType="email-address" value={receiverEmail} onChangeText={setReceiverEmail} />
+          
           <Text style={styles.sectionHeading}>Route Info</Text>
           <Text style={styles.inputLabel}>Select Route Corridor</Text>
           <Dropdown style={styles.dropdownElement} placeholderStyle={styles.dropdownPlaceholder} selectedTextStyle={styles.dropdownSelectedText} data={routes.map(r => ({ label: r.routeName, value: r._id }))} labelField="label" valueField="value" placeholder="Select available route" value={selectedRouteId} onChange={(item) => handleRouteSelection(item.value)} />
@@ -453,7 +543,7 @@ export default function BookParcelScreen() {
               {filteredBuses.map((bus) => {
                 const isSelected = selectedBusId === bus.value;
                 return (
-                  <TouchableOpacity key={bus.value} activeOpacity={0.8} style={[styles.timeButton, isSelected ? styles.timeButtonSelected : styles.timeButtonUnselected]} onPress={() => { setSelectedBusId(bus.value); const bObj = allBuses.find(b => b._id === bus.value); if (bObj) setSelectedBusObject(bObj); }}>
+                  <TouchableOpacity key={bus.value} activeOpacity={0.8} style={[styles.timeButton, isSelected ? styles.timeButtonSelected : styles.timeButtonUnselected]} onPress={() => setSelectedBusId(bus.value)}>
                     <Ionicons name="time-outline" size={14} color={isSelected ? '#111111' : '#7A0000'} style={{ marginRight: 4 }} /><Text style={[styles.timeButtonText, isSelected ? styles.timeTextSelected : styles.timeTextUnselected]}>{bus.time}</Text>
                   </TouchableOpacity>
                 );
@@ -573,6 +663,7 @@ export default function BookParcelScreen() {
               <View style={styles.summaryGridDataRow}><Text style={styles.summaryGridLabel}>Total Paid:</Text><Text style={[styles.summaryGridValue, { color: '#1D4ED8', fontWeight: '700' }]}>{fareDetails?.totalFare}</Text></View>
               <View style={styles.summaryGridDataRow}><Text style={styles.summaryGridLabel}>Payment Method:</Text><Text style={styles.summaryGridValue}>{completedPaymentData?.paymentMethod === 'Card' ? 'Card Payment' : 'Cash Payment'}</Text></View>
             </View>
+            
             <TouchableOpacity style={styles.downloadPdfButtonAction} onPress={createAndDownloadInvoicePDF}>
               <Text style={styles.downloadPdfButtonText}>Download Packing Details(PDF)</Text>
             </TouchableOpacity>
