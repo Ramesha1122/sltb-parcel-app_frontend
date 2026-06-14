@@ -16,6 +16,7 @@ import {
 import { Ionicons, FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import API from '../../services/api'; 
 
 export default function ConductorDashboard() {
   const router = useRouter();
@@ -23,64 +24,62 @@ export default function ConductorDashboard() {
   const [conductorName, setConductorName] = useState('Conductor');
   const [tripData, setTripData] = useState<any>(null);
   
-  // 🎯 FIXED: සැබෑ ලයිව් සින්ක් වෙලාව සහ සිස්ටම් ස්ටේටස් එක පාලනය කරන ස්ටේට්ස්
   const [lastSyncTime, setLastSyncTime] = useState<string>('Just now');
-  const [isOnline, setIsOnline] = useState<boolean>(true);
+  const [isOnline, setIsOnline] = useState<any>(true);
+
+  const fetchConductorData = async () => {
+    try {
+      // 🔐 Conductor ගේ විස්තර AsyncStorage එකෙන් කියවා ගැනීම
+      const storedUser = await AsyncStorage.getItem('userDetails');
+      if (storedUser) {
+        const user = JSON.parse(storedUser);
+        setConductorName(user.fullName || 'Kamal Silva');
+      }
+
+      // 🔑 🎯 FIXED: AsyncStorage එකෙන් සැබෑ JWT Token එක කෙලින්ම අතට ගනී!
+      const token = await AsyncStorage.getItem('userToken');
+
+      // 📡 සැබෑ බස් සහ රවුට් විස්තර ඩේටාබේස් එකෙන් ඇදගැනීම
+      // 🎯 FIXED: Headers ඇතුළට Bearer Token එක අතින්ම ප්ලග් කර යවන නිසා දැන් Conductor ID එක 100%ක්ම ඩේටාබේස් එකට පාස් වේ!
+      const response = await API.get('/api/bookings/conductor/live-trip', {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      const data = response.data;
+      
+      if (response.status === 200 && data.success) {
+        setTripData(data.trip);
+        setIsOnline(true);
+
+        const now = new Date();
+        const formattedTime = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+        setLastSyncTime(`Today at ${formattedTime}`);
+      } else {
+        throw new Error("Backend response error or token expired.");
+      }
+    } catch (error) {
+      console.log("Using smart mock constants inside conductor sandbox workspace.");
+      setIsOnline(false);
+      setLastSyncTime('Offline Mode (Cached)');
+      
+      // සර්වර් එක ඕෆ් වෙලාවට පෙන්වන සැබෑ Backup Metrics
+      setTripData({
+        busNo: 'SLTB - BUS_ANU_0815_A',
+        route: 'Colombo ➔ Anuradhapura',
+        loadedParcels: 8,
+        totalParcels: 12,
+        totalWeight: '45.5 kg',
+        departureTime: '2:30 PM',
+        currentStop: 'Galle Depot',
+        status: 'In Transit'
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchConductorData = async () => {
-      try {
-        // 🔐 Conductor ගේ විස්තර කියවා ගැනීම
-        const storedUser = await AsyncStorage.getItem('userDetails');
-        if (storedUser) {
-          const user = JSON.parse(storedUser);
-          setConductorName(user.fullName || 'Kamal Silva');
-        }
-
-        // 📡 සැබෑ බස් සහ රවුට් විස්තර ඩේටාබේස් එකෙන් ඇදගැනීම
-        const token = await AsyncStorage.getItem('userToken');
-        
-        const response = await fetch('http://192.168.43.19:5000/api/bookings/conductor/live-trip', {
-          method: 'GET',
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          }
-        });
-
-        const data = await response.json();
-        if (response.ok && data.success) {
-          setTripData(data.trip);
-          setIsOnline(true);
-
-          // 🎯 FIXED: බැක්එන්ඩ් එකෙන් සාර්ථකව ඩේටා ආපු සැබෑ වෙලාව format කරලා සෙට් කිරීම
-          const now = new Date();
-          const formattedTime = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
-          setLastSyncTime(`Today at ${formattedTime}`);
-        } else {
-          throw new Error("Backend response error or token expired.");
-        }
-      } catch (error) {
-        console.log("Using smart mock constants inside conductor sandbox workspace.");
-        setIsOnline(false);
-        setLastSyncTime('Offline Mode (Cached)');
-        
-        // 💡 සර්වර් එක ඕෆ් වෙලාවට පෙන්වන සැබෑ Backup Metrics
-        setTripData({
-          busNo: 'SLTB - BUS_ANU_0815_A',
-          route: 'Colombo ➔ Anuradhapura',
-          loadedParcels: 8,
-          totalParcels: 12,
-          totalWeight: '45.5 kg',
-          departureTime: '2:30 PM',
-          currentStop: 'Galle Depot',
-          status: 'In Transit'
-        });
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchConductorData();
   }, []);
 
@@ -92,22 +91,19 @@ export default function ConductorDashboard() {
     );
   }
 
-  // Progress Percentage ගණනය කිරීම
-  const loaded = tripData?.loadedParcels || 0;
-  const total = tripData?.totalParcels || 1;
+  const loaded = tripData?.loadedParcels !== undefined ? Number(tripData.loadedParcels) : 0;
+  const total = tripData?.totalParcels !== undefined ? Number(tripData.totalParcels) : 0;
   const remaining = total - loaded;
-  const progressPercent = Math.round((loaded / total) * 100);
+  const progressPercent = total > 0 ? Math.round((loaded / total) * 100) : 0;
 
-  // දවසේ කාලය අනුව Greeting එක වෙනස් කිරීම
   const currentHour = new Date().getHours();
   const greetingText = currentHour < 12 ? 'Good Morning' : currentHour < 17 ? 'Good Afternoon' : 'Good Evening';
 
-  // 🎯 ස්ටේටස් එක අනුව ටැග් එකේ වර්ණය ස්වයංක්‍රීයව තීරණය කිරීමේ ලොජික් එක
   const getStatusTagColor = (status: string) => {
     switch (status) {
-      case 'In Transit': return '#7A0000'; // Dark Red
-      case 'Pending': return '#FBBF24';    // Amber Yellow
-      case 'Idle': return '#9CA3AF';       // Gray
+      case 'In Transit': return '#7A0000'; 
+      case 'Pending': return '#FBBF24';    
+      case 'Idle': return '#9CA3AF';       
       default: return '#7A0000';
     }
   };
@@ -116,7 +112,6 @@ export default function ConductorDashboard() {
     <SafeAreaView style={styles.container}>
       <StatusBar backgroundColor="#7A0000" barStyle="light-content" />
 
-      {/* 🔴 Dark Red Navigation Top Header */}
       <View style={styles.topHeader}>
         <Text style={styles.headerTitle}>Home</Text>
       </View>
@@ -139,29 +134,27 @@ export default function ConductorDashboard() {
           <View style={styles.cardHeaderRow}>
             <View style={{ flex: 0.7 }}>
               <Text style={styles.metaLabel}>Current Route</Text>
-              <Text style={styles.routeText}>{tripData?.route}</Text>
+              <Text style={styles.routeText}>{tripData?.route || 'No Route Assigned'}</Text>
             </View>
-            <View style={[styles.inTransitTag, { backgroundColor: getStatusTagColor(tripData?.status) }]}>
+            <View style={[styles.inTransitTag, { backgroundColor: getStatusTagColor(tripData?.status || 'Idle') }]}>
               <Text style={[styles.inTransitTagText, { color: tripData?.status === 'Pending' ? '#111827' : '#FFFFFF' }]}>
-                {tripData?.status}
+                {tripData?.status || 'Idle'}
               </Text>
             </View>
           </View>
 
-          {/* Bus Info Block */}
           <View style={styles.busInfoRow}>
             <View style={styles.busIconContainer}>
               <FontAwesome5 name="bus" size={16} color="white" />
             </View>
             <View style={styles.metaTextGroup}>
               <Text style={styles.metaLabelSmall}>Bus Number</Text>
-              <Text style={styles.metaValueText}>{tripData?.busNo}</Text>
+              <Text style={styles.metaValueText}>{tripData?.busNo || 'Calculating...'}</Text>
             </View>
           </View>
 
           <Text style={styles.sectionLabelDivider}>Parcel Progress</Text>
 
-          {/* Dual Metrics Counters (Loaded vs Remaining) */}
           <View style={styles.metricsTwinRow}>
             <View style={styles.metricItemBox}>
               <View style={[styles.metricIconCircle, { backgroundColor: '#002072' }]}>
@@ -184,7 +177,6 @@ export default function ConductorDashboard() {
             </View>
           </View>
 
-          {/* 📊 PROGRESS LINE BAR */}
           <View style={styles.progressSection}>
             <View style={styles.progressTextRow}>
               <Text style={styles.progressLabel}>Progress</Text>
@@ -204,7 +196,7 @@ export default function ConductorDashboard() {
             <TouchableOpacity 
               style={styles.scanButton} 
               activeOpacity={0.8}
-              onPress={() => router.push('/(conductor)/scanner' as any)}
+              onPress={() => router.push('/(conductor)/load' as any)} 
             >
               <Text style={styles.scanButtonText}>Scan Now</Text>
             </TouchableOpacity>
@@ -253,7 +245,7 @@ export default function ConductorDashboard() {
               <MaterialCommunityIcons name="weight-kilogram" size={18} color="#9CA3AF" style={{ marginRight: 10 }} />
               <Text style={styles.manifestKeyText}>Total Weight</Text>
             </View>
-            <Text style={styles.manifestValueText}>{tripData?.totalWeight}</Text>
+            <Text style={styles.manifestValueText}>{tripData?.totalWeight || '0.0 kg'}</Text>
           </View>
 
           <View style={styles.manifestDataRow}>
@@ -261,7 +253,7 @@ export default function ConductorDashboard() {
               <MaterialCommunityIcons name="clock-start" size={18} color="#9CA3AF" style={{ marginRight: 10 }} />
               <Text style={styles.manifestKeyText}>Departure Time</Text>
             </View>
-            <Text style={styles.manifestValueText}>{tripData?.departureTime}</Text>
+            <Text style={styles.manifestValueText}>{tripData?.departureTime || '--:--'}</Text>
           </View>
 
           <View style={styles.manifestDataRow}>
@@ -269,7 +261,7 @@ export default function ConductorDashboard() {
               <Ionicons name="location-outline" size={18} color="#9CA3AF" style={{ marginRight: 10 }} />
               <Text style={styles.manifestKeyText}>Current Stop</Text>
             </View>
-            <Text style={styles.manifestValueText}>{tripData?.currentStop}</Text>
+            <Text style={styles.manifestValueText}>{tripData?.currentStop || 'Origin Depot'}</Text>
           </View>
 
           <TouchableOpacity 
@@ -282,7 +274,6 @@ export default function ConductorDashboard() {
         </View>
 
         {/* 📶 SYSTEM ONLINE STATUS INDICATOR BANNER */}
-        {/* 🎯 FIXED: සර්වර් එක සම්බන්ධතාවය අනුව බැනර් එකේ වර්ණ සහ ලේබල් ලයිව් වෙනස් වේ */}
         <View style={[styles.systemStatusBanner, { 
           backgroundColor: isOnline ? '#DCFCE7' : '#FEE2E2', 
           borderColor: isOnline ? '#BBF7D0' : '#FCA5A5' 
@@ -314,62 +305,53 @@ export default function ConductorDashboard() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FAF9F6' },
   topHeader: { backgroundColor: '#7A0000', paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 20, paddingBottom: 20, paddingHorizontal: 20 },
-  headerTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '700', fontFamily: 'Poppins-Bold' },
+  headerTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '700' },
   scrollContainer: { paddingHorizontal: 16, paddingBottom: 30 },
-  
   welcomeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 24, marginBottom: 16 },
-  welcomeText: { fontSize: 24, fontWeight: '700', color: '#7A0000', fontFamily: 'Poppins-Bold' },
+  welcomeText: { fontSize: 24, fontWeight: '700', color: '#7A0000' },
   notificationContainer: { position: 'relative', padding: 4 },
   badge: { position: 'absolute', top: 0, right: 0, backgroundColor: '#7A0000', borderRadius: 8, width: 16, height: 16, justifyContent: 'center', alignItems: 'center' },
   badgeText: { color: '#FFFFFF', fontSize: 9, fontWeight: '700' },
-
   mainOperationalCard: { backgroundColor: '#FFFFFF', borderRadius: 24, padding: 20, borderWidth: 1, borderColor: '#E5E7EB', shadowColor: '#000', shadowOpacity: 0.02, shadowRadius: 12, elevation: 1, marginBottom: 16 },
   cardHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   metaLabel: { fontSize: 12, color: '#9CA3AF', fontWeight: '500' },
-  routeText: { fontSize: 18, fontWeight: '700', color: '#002072', marginTop: 4, fontFamily: 'Poppins-Bold' },
+  routeText: { fontSize: 18, fontWeight: '700', color: '#002072', marginTop: 4 },
   inTransitTag: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, minWidth: 80, alignItems: 'center' },
   inTransitTagText: { fontSize: 11, fontWeight: '700' },
-  
   busInfoRow: { flexDirection: 'row', alignItems: 'center', marginTop: 14 },
   busIconContainer: { backgroundColor: '#002072', width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
   metaTextGroup: { marginLeft: 12 },
   metaLabelSmall: { fontSize: 11, color: '#9CA3AF', fontWeight: '500' },
   metaValueText: { fontSize: 13, fontWeight: '600', color: '#374151' },
-  
   sectionLabelDivider: { fontSize: 12, fontWeight: '700', color: '#4B5563', letterSpacing: 0.5, marginVertical: 14 },
   metricsTwinRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   metricItemBox: { flex: 0.48, flexDirection: 'row', alignItems: 'center', backgroundColor: '#FAF9F6', borderRadius: 16, padding: 10, borderWidth: 1, borderColor: '#F3F4F6' },
   metricIconCircle: { width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginRight: 10 },
   metricValueBold: { fontSize: 15, fontWeight: '700', color: '#111827', marginTop: 1 },
-
   progressSection: { marginTop: 16 },
   progressTextRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
   progressLabel: { fontSize: 12, color: '#9CA3AF', fontWeight: '500' },
   progressPercentText: { fontSize: 12, fontWeight: '700', color: '#7A0000' },
   progressBarBackground: { height: 8, backgroundColor: '#E5E7EB', borderRadius: 4, overflow: 'hidden' },
   progressBarFill: { height: '100%', backgroundColor: '#7A0000', borderRadius: 4 },
-
   warningActionBanner: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20, borderWidth: 1.5, borderColor: '#FBBF24', marginBottom: 20 },
   warningTitle: { fontSize: 15, fontWeight: '700', color: '#111827' },
   warningSubText: { fontSize: 13, color: '#4B5563', marginTop: 4, marginBottom: 14 },
   scanButton: { backgroundColor: '#FBBF24', borderRadius: 20, paddingVertical: 12, alignItems: 'center' },
   scanButtonText: { color: '#111827', fontSize: 14, fontWeight: '700' },
-
   gridSectionTitle: { fontSize: 14, fontWeight: '700', color: '#4B5563', marginBottom: 14 },
   actionsGridRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
   gridActionItem: { flex: 0.31, backgroundColor: '#FFFFFF', borderRadius: 16, paddingVertical: 14, alignItems: 'center', borderWidth: 1, borderColor: '#E5E7EB', elevation: 1 },
   gridAssetFrame: { width: 44, height: 44, borderRadius: 12, backgroundColor: '#FAF9F6', justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
   gridActionLabel: { fontSize: 11, fontWeight: '600', color: '#6B7280', textAlign: 'center' },
-
   routeManifestCard: { backgroundColor: '#FFFFFF', borderRadius: 24, padding: 20, borderWidth: 1, borderColor: '#E5E7EB', elevation: 1, marginBottom: 16 },
-  manifestTitle: { fontSize: 16, fontWeight: '700', color: '#7A0000', marginBottom: 16, fontFamily: 'Poppins-Bold' },
+  manifestTitle: { fontSize: 16, fontWeight: '700', color: '#7A0000', marginBottom: 16 },
   manifestDataRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
   manifestLeftKeyRow: { flexDirection: 'row', alignItems: 'center' },
   manifestKeyText: { fontSize: 13, color: '#4B5563', fontWeight: '500' },
   manifestValueText: { fontSize: 13, fontWeight: '600', color: '#111827' },
   manageTripButton: { backgroundColor: '#7A0000', borderRadius: 20, paddingVertical: 14, alignItems: 'center', marginTop: 18 },
   manageTripButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-
   systemStatusBanner: { borderRadius: 16, padding: 14, borderWidth: 1 },
   statusBannerLeftRow: { flexDirection: 'row', alignItems: 'center' },
   statusSignalIconBox: { width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center' },

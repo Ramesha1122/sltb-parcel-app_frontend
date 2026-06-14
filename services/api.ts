@@ -5,12 +5,7 @@ import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // ==================== BASE URL CONFIGURATION ====================
-// 🎯 FIXED: Corrected the format and added your current live IPv4 address properly
 const BASE_URL = 'http://192.168.43.19:5000';   
-
-// Alternative options (uncomment when needed):
-// const BASE_URL = 'http://10.0.2.2:5000';     // Android Emulator
-// const BASE_URL = 'http://localhost:5000';    // iOS Simulator
 
 const API = axios.create({ 
   baseURL: BASE_URL,
@@ -24,7 +19,8 @@ const API = axios.create({
 API.interceptors.request.use(
   async (config) => {
     try {
-      const token = await AsyncStorage.getItem('user_token');
+      // 🎯 FIXED: AsyncStorage එකේ සැබෑ නම වන 'userToken' ලෙස නිවැරදි කරන ලදී!
+      const token = await AsyncStorage.getItem('userToken'); 
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
       }

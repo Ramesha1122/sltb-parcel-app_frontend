@@ -53,8 +53,26 @@ export default function Dashboard() {
           });
 
           const data = await response.json();
-          if (response.ok && data.success) {
-            setBookings(data.bookings); 
+          
+          if (response.ok && data.success && data.bookings) {
+            // 🔄 MongoDB Data Keys, Frontend එකේ UI බලාපොරොත්තු වන Keys වලට Map කිරීම
+            const mappedBookings = data.bookings.map((b: any) => {
+              const createdDate = b.createdAt ? new Date(b.createdAt) : new Date();
+              return {
+                id: b.bookingId || b._id, // MongoDB String ID එක හෝ Custom ID එක ගනී
+                status: b.status || 'Booked',
+                route: b.routeDisplay || b.route || 'Colombo ➔ Matara',
+                // ලස්සනට පෙනෙන ලෙස Date එක Format කිරීම (පැරණි පෙනුමම රැකේ)
+                date: createdDate.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
+                time: createdDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }),
+                bus: b.busNumber || b.busId?.busNumber || 'SLTB Bus',
+                location: b.currentStop || b.location || 'Origin Depot'
+              };
+            });
+            setBookings(mappedBookings); 
+          } else if (response.ok && Array.isArray(data)) {
+            // මොකක් හරි හේතුවකින් කෙලින්ම Array එකක් ආවොත් ඒකත් Handle කරයි
+            setBookings(data);
           }
         }
       } catch (error) {
