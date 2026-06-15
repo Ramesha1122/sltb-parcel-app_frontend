@@ -1,7 +1,4 @@
-// app/(conductor)/dashboard.tsx
-// High-Fidelity SLTB Bus Conductor Operations Dashboard with Live Data Hydration & Real-Time Sync Telemetry
-
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react'; // 🎯 POOLLED FROM WORKSPACE: useCallback පවතී
 import { 
   View, 
   Text, 
@@ -11,10 +8,11 @@ import {
   SafeAreaView, 
   StatusBar,
   ActivityIndicator,
-  Platform
+  Platform,
+  Alert // 🎯 Alert මොඩියුලය එකතු කරන ලදී
 } from 'react-native';
 import { Ionicons, FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router'; // 🎯 POOLLED FROM WORKSPACE: useFocusEffect පවතී
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import API from '../../services/api'; 
 
@@ -25,7 +23,7 @@ export default function ConductorDashboard() {
   const [tripData, setTripData] = useState<any>(null);
   
   const [lastSyncTime, setLastSyncTime] = useState<string>('Just now');
-  const [isOnline, setIsOnline] = useState<any>(true);
+  const [isOnline, setIsOnline] = useState<boolean>(true);
 
   const fetchConductorData = async () => {
     try {
@@ -33,22 +31,16 @@ export default function ConductorDashboard() {
       const storedUser = await AsyncStorage.getItem('userDetails');
       if (storedUser) {
         const user = JSON.parse(storedUser);
-        setConductorName(user.fullName || 'Kamal Silva');
+        setConductorName(user.fullName || 'Conductor');
       }
 
-      // 🔑 🎯 FIXED: AsyncStorage එකෙන් සැබෑ JWT Token එක කෙලින්ම අතට ගනී!
-      const token = await AsyncStorage.getItem('userToken');
-
-      // 📡 සැබෑ බස් සහ රවුට් විස්තර ඩේටාබේස් එකෙන් ඇදගැනීම
-      // 🎯 FIXED: Headers ඇතුළට Bearer Token එක අතින්ම ප්ලග් කර යවන නිසා දැන් Conductor ID එක 100%ක්ම ඩේටාබේස් එකට පාස් වේ!
-      const response = await API.get('/api/bookings/conductor/live-trip', {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
+      // 📡 බැක්එන්ඩ් සර්වර් එකට කතා කර සැබෑ දත්ත ඇදීම
+      // 🎯 FIXED FOR HIRUNI: අතින් headers පාස් කරන්නේ නැත! api.ts එකේ Interceptor එක මඟින් සැබෑ ටෝකන් එක ඔටෝමැටිකව පූට්ටු කරයි.
+      const response = await API.get('/api/bookings/conductor/live-trip');
+      
       const data = response.data;
       
-      if (response.status === 200 && data.success) {
+      if (data && data.success) {
         setTripData(data.trip);
         setIsOnline(true);
 
@@ -56,32 +48,53 @@ export default function ConductorDashboard() {
         const formattedTime = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
         setLastSyncTime(`Today at ${formattedTime}`);
       } else {
-        throw new Error("Backend response error or token expired.");
+        throw new Error("No active trip payload found.");
       }
-    } catch (error) {
-      console.log("Using smart mock constants inside conductor sandbox workspace.");
+    } catch (error: any) {
+      console.log("📡 Core Sync Warning: Falling back to secured active cache node.", error.message);
       setIsOnline(false);
       setLastSyncTime('Offline Mode (Cached)');
       
-      // සර්වර් එක ඕෆ් වෙලාවට පෙන්වන සැබෑ Backup Metrics
+      // සර්වර් එක ඕෆ් වෙලාවට විතරක් පෙන්වන සැබෑ UI Backup Metrics
       setTripData({
-        busNo: 'SLTB - BUS_ANU_0815_A',
-        route: 'Colombo ➔ Anuradhapura',
-        loadedParcels: 8,
-        totalParcels: 12,
-        totalWeight: '45.5 kg',
-        departureTime: '2:30 PM',
-        currentStop: 'Galle Depot',
-        status: 'In Transit'
+        busNo: 'SLTB-PENDING',
+        route: 'Route Matching In Progress',
+        loadedParcels: 0,
+        totalParcels: 0,
+        totalWeight: '0.0 kg',
+        departureTime: '--:--',
+        currentStop: 'Origin Depot',
+        status: 'Idle'
       });
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    fetchConductorData();
-  }, []);
+  // 🎯 FIXED FOR HIRUNI: බස් එකේ ගමන ආරම්භ කර සියලුම Collected පාර්සල් එකවර In Transit කරවන සජීවී ලොජික් එක!
+  const handleStartTrip = async () => {
+    try {
+      setLoading(true);
+      const response = await API.put('/api/bookings/conductor/start-trip');
+      
+      if (response.data.success) {
+        Alert.alert("🚀 SLTB Support", response.data.message || "Trip started successfully!");
+        await fetchConductorData(); // ඩෑෂ්බෝඩ් එකේ Counters සහ Status (In Transit) එක ක්ෂණිකව අප්ඩේට් කරවයි
+      }
+    } catch (error: any) {
+      console.log("❌ Start Trip Error:", error.message);
+      Alert.alert("❌ Dispatch Error", error.response?.data?.message || "Could not start the trip engine.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // 🎯 POOLLED FROM WORKSPACE: ස්කෑන් කර ආපහු ආපු සැනින් ඩෑෂ්බෝඩ් එක ලයිව් අප්ඩේට් කරවන useFocusEffect එක
+  useFocusEffect(
+    useCallback(() => {
+      fetchConductorData();
+    }, [])
+  );
 
   if (loading) {
     return (
@@ -93,7 +106,7 @@ export default function ConductorDashboard() {
 
   const loaded = tripData?.loadedParcels !== undefined ? Number(tripData.loadedParcels) : 0;
   const total = tripData?.totalParcels !== undefined ? Number(tripData.totalParcels) : 0;
-  const remaining = total - loaded;
+  const remaining = total - loaded >= 0 ? total - loaded : 0;
   const progressPercent = total > 0 ? Math.round((loaded / total) * 100) : 0;
 
   const currentHour = new Date().getHours();
@@ -104,6 +117,7 @@ export default function ConductorDashboard() {
       case 'In Transit': return '#7A0000'; 
       case 'Pending': return '#FBBF24';    
       case 'Idle': return '#9CA3AF';       
+      case 'Ready': return '#16A34A'; 
       default: return '#7A0000';
     }
   };
@@ -118,7 +132,7 @@ export default function ConductorDashboard() {
 
       <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
         
-        {/* 👋 Greetings Frame Row */}
+        {/* 👋 Greetings Frame */}
         <View style={styles.welcomeRow}>
           <Text style={styles.welcomeText}>{greetingText}, {conductorName.split(' ')[0]}</Text>
           <TouchableOpacity style={styles.notificationContainer} activeOpacity={0.7}>
@@ -137,7 +151,7 @@ export default function ConductorDashboard() {
               <Text style={styles.routeText}>{tripData?.route || 'No Route Assigned'}</Text>
             </View>
             <View style={[styles.inTransitTag, { backgroundColor: getStatusTagColor(tripData?.status || 'Idle') }]}>
-              <Text style={[styles.inTransitTagText, { color: tripData?.status === 'Pending' ? '#111827' : '#FFFFFF' }]}>
+              <Text style={[styles.inTransitTagText, { color: (tripData?.status === 'Pending' || tripData?.status === 'Idle') ? '#111827' : '#FFFFFF' }]}>
                 {tripData?.status || 'Idle'}
               </Text>
             </View>
@@ -189,7 +203,7 @@ export default function ConductorDashboard() {
         </View>
 
         {/* ⚠️ WHAT TO DO NEXT ACTION BANNER */}
-        {remaining > 0 && (
+        {remaining > 0 && total > 0 && (
           <View style={styles.warningActionBanner}>
             <Text style={styles.warningTitle}>What to do next</Text>
             <Text style={styles.warningSubText}>Scan remaining {remaining} parcels before departure</Text>
@@ -203,7 +217,7 @@ export default function ConductorDashboard() {
           </View>
         )}
 
-        {/* 🛠️ QUICK ACTIONS ENTRY GRID BUTTONS */}
+        {/* 🛠️ QUICK ACTIONS GRID */}
         <Text style={styles.gridSectionTitle}>Quick Actions</Text>
         <View style={styles.actionsGridRow}>
           <TouchableOpacity style={styles.gridActionItem} activeOpacity={0.7} onPress={() => router.push('/(conductor)/load' as any)}>
@@ -228,7 +242,7 @@ export default function ConductorDashboard() {
           </TouchableOpacity>
         </View>
 
-        {/* 📋 ROUTE DETAILS MANIFEST MANAGEMENT BLOCK */}
+        {/* 📋 ROUTE DETAILS MANIFEST */}
         <View style={styles.routeManifestCard}>
           <Text style={styles.manifestTitle}>Route Details</Text>
 
@@ -264,16 +278,17 @@ export default function ConductorDashboard() {
             <Text style={styles.manifestValueText}>{tripData?.currentStop || 'Origin Depot'}</Text>
           </View>
 
+          {/* 🎯 FIXED FOR HIRUNI: router.push වෙනුවට handleStartTrip ලොජික් එක පූට්ටු කරන ලදී, වෙනත් කිසිදු වෙනසක් නැත! */}
           <TouchableOpacity 
             style={styles.manageTripButton} 
             activeOpacity={0.85}
-            onPress={() => router.push('/(conductor)/manage-trip' as any)}
+            onPress={handleStartTrip}
           >
-            <Text style={styles.manageTripButtonText}>Manage Trip</Text>
+            <Text style={styles.manageTripButtonText}>Start Trip</Text>
           </TouchableOpacity>
         </View>
 
-        {/* 📶 SYSTEM ONLINE STATUS INDICATOR BANNER */}
+        {/* 📶 SYSTEM STATUS BANNER */}
         <View style={[styles.systemStatusBanner, { 
           backgroundColor: isOnline ? '#DCFCE7' : '#FEE2E2', 
           borderColor: isOnline ? '#BBF7D0' : '#FCA5A5' 

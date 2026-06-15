@@ -1,5 +1,5 @@
 // services/api.ts
-// Centralized Axios instance for SLTB Parcel Backend
+// Centralized Axios instance for SLTB Parcel Backend with Strict Auth Gateways
 
 import axios from 'axios'; 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -15,14 +15,26 @@ const API = axios.create({
   },
 });
 
-// Request Interceptor - Add Auth Token
+// Request Interceptor - Add Auth Token Dynamically
 API.interceptors.request.use(
   async (config) => {
     try {
-      // 🎯 FIXED: AsyncStorage එකේ සැබෑ නම වන 'userToken' ලෙස නිවැරදි කරන ලදී!
+      // 🎯 1. SECURITY BYPASS ROADMAP:
+      // ලොගින් සහ රෙජිස්ටර් පාරවල් වලදී Interceptor එක ක්‍රියාත්මක වීම සම්පූර්ණයෙන්ම වළක්වයි!
+      if (config.url?.includes('/api/auth/login') || config.url?.includes('/api/auth/register')) {
+        return config; 
+      }
+
+      // 🎯 2. STRICT NULL TERMINATOR:
+      // AsyncStorage එකෙන් එන සැබෑ ටෝකන් එක කියවීම
       const token = await AsyncStorage.getItem('userToken'); 
-      if (token) {
+
+      // ටෝකන් එක 'null' (String/Object) හෝ හිස් එකක් නොවී සැබෑ එකක් නම් පමණක් හෙඩර් එකට පූට්ටු කරයි!
+      if (token && token !== 'null' && token !== 'undefined') {
         config.headers.Authorization = `Bearer ${token}`;
+      } else {
+        // සැබෑ ටෝකන් එකක් නොමැති නම් පරණ වැරදි හෙඩර්ස් සියල්ල ක්ලීන් කර දමයි
+        delete config.headers.Authorization;
       }
     } catch (error) {
       console.log('❌ Token retrieval error:', error);

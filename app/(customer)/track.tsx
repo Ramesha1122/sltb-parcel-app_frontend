@@ -13,7 +13,9 @@ import {
   TouchableOpacity, 
   SafeAreaView,
   Modal,
-  Linking
+  Linking,
+  Platform, // 🎯 FIXED: Platform මොඩියුලය එකතු කරන ලදී
+  StatusBar // 🎯 FIXED: StatusBar මොඩියුලය එකතු කරන ලදී
 } from 'react-native';
 import { Ionicons, FontAwesome5, MaterialCommunityIcons, FontAwesome } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router'; 
@@ -53,7 +55,7 @@ export default function TrackScreen() {
     const cleanId = idToSearch.trim().toUpperCase();
     if (!cleanId) return;
 
-    setLoading(true);
+    loading && setLoading(true);
     try {
       const resParcel = await fetch(`http://192.168.43.19:5000/api/parcels/details/${cleanId}`);
       const parcel = await resParcel.json();
@@ -334,7 +336,7 @@ export default function TrackScreen() {
       <Modal visible={isSupportOpen} animationType="slide" transparent={true}>
         <View style={styles.modalOverlay}>
           <SafeAreaView style={styles.modalContent}>
-            <View style={[styles.header, { borderTopLeftRadius: 20, borderTopRightRadius: 20 }]}>
+            <View style={[styles.header, { borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingTop: Platform.OS === 'android' ? 20 : 14 }]}>
               <TouchableOpacity onPress={() => setIsSupportOpen(false)} style={styles.headerNavButton}>
                 <Ionicons name="close" size={26} color="white" />
               </TouchableOpacity>
@@ -381,7 +383,16 @@ export default function TrackScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#80000D' },
   container: { flex: 1, backgroundColor: '#F4F5F7', padding: 16 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10, paddingVertical: 14, backgroundColor: '#80000D' },
+  // 🎯 FIXED FOR HIRUNI: කැමරා නොච් එකට හසුනොවී Title එක සහ බටන් පැහැදිලිව පෙනීමට padding එක ආරක්ෂිතව වැඩි කරන ලදී!
+  header: { 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    justifyContent: 'space-between', 
+    paddingHorizontal: 10, 
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight ? StatusBar.currentHeight + 16 : 40) : 48, 
+    paddingBottom: 16, 
+    backgroundColor: '#80000D' 
+  },
   headerNavButton: { width: 40, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { color: 'white', fontSize: 19, fontWeight: 'bold', flex: 1, textAlign: 'center' },
   searchContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: '#FFFFFF' },

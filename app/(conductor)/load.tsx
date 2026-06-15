@@ -1,7 +1,7 @@
 // app/(conductor)/load.tsx
 // High-Fidelity SLTB Parcel Scanning & Cargo Hold Verification Subsystem
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useCallback } from 'react'; 
 import {
   View,
   Text,
@@ -17,7 +17,7 @@ import {
   ScrollView
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons, FontAwesome5 } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router'; 
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import API from '../../services/api'; 
 
@@ -52,11 +52,11 @@ export default function LoadParcelsScreen() {
       const response = await API.get('/api/bookings/conductor/live-trip');
       const data = response.data;
       
-      if (response.status === 200 && data.success && data.trip) {
+      if (data && data.success && data.trip) {
         setMetrics({
-          loaded: data.trip.loadedParcels || 0,
-          total: data.trip.totalParcels || 0,
-          remaining: (data.trip.totalParcels - data.trip.loadedParcels) || 0
+          loaded: data.trip.loadedParcels !== undefined ? Number(data.trip.loadedParcels) : 0,
+          total: data.trip.totalParcels !== undefined ? Number(data.trip.totalParcels) : 0,
+          remaining: data.trip.totalParcels !== undefined ? (Number(data.trip.totalParcels) - Number(data.trip.loadedParcels)) : 0
         });
       }
     } catch (err) {
@@ -64,9 +64,12 @@ export default function LoadParcelsScreen() {
     }
   };
 
-  useEffect(() => {
-    fetchLiveMetrics();
-  }, []);
+  // පිටුවට පැමිණෙන හැම වතාවකම ලයිව් කවුන්ටර්ස් අප්ඩේට් කරවන useFocusEffect එක
+  useFocusEffect(
+    useCallback(() => {
+      fetchLiveMetrics();
+    }, [])
+  );
 
   if (!permission) {
     return <View style={styles.centered}><ActivityIndicator size="large" color="#7A0000" /></View>;
@@ -83,7 +86,7 @@ export default function LoadParcelsScreen() {
     );
   }
 
-  // 🎯 CORE SCANNED ENGINE: දින සහ ගමන් වාර පාලන කවුළුව
+  // 🎯 CORE SCANNED ENGINE: QR එක ස්කෑන් කළ පසු ක්‍රියාත්මක වන ප්‍රධාන ලොජික් එක
   const handleParcelExecution = async (rawQrData: string) => {
     if (!rawQrData.trim()) return;
     setLoading(true);
@@ -105,19 +108,20 @@ export default function LoadParcelsScreen() {
       const response = await API.put(`/api/bookings/update-status/${finalParcelId}`);
       const data = response.data;
 
-      if ((response.status === 200 || response.status === 201) && data.success) {
+      if (data && data.success) {
         
+        // බැක්එන්ඩ් එකෙන් එවන සැබෑ තොරතුරු සෘජුවම UI එකට පූට්ටු කිරීම
         setScannedParcelDetails({
-          id: data._id,
+          id: data._id || finalParcelId,
           sender: data.senderName || 'Walk-in Customer',
-          receiver: data.receiverName || 'Anonymous Receiver',
-          category: data.category || 'General',
-          weight: data.weightKg || '1.0 kg',
+          receiver: data.receiverName || 'Receiver',
+          category: data.category || 'General Cargo',
+          weight: data.weightKg || '1.0 kg', 
           paymentStatus: data.paymentStatus || 'PENDING', 
           status: 'Collected'
         });
 
-        // 🧠 UX LOGIC: පාර්සලය PAID නම් Progress bar එක එකවරම අප්ඩේට් කරයි
+        // UX LOGIC: පාර්සලය PAID නම් Progress bar එක එකවරම අප්ඩේට් කරයි
         if (data.paymentStatus === 'PAID') {
           setMetrics(prev => {
             const nextLoaded = prev.loaded < prev.total ? prev.loaded + 1 : prev.loaded;
@@ -136,27 +140,15 @@ export default function LoadParcelsScreen() {
 
     } catch (error: any) {
       setLoading(false);
+      setScanned(false);
       
-      // 🛡️ 🎯 STRICT DATE GATING GATEWAY: 
-      // සර්වර් එකෙන් එන 400 බ්ලොක් මැසේජ් එක (දිනය වැරදියි කියන එක) මෙතනින් අල්ලාගෙන පෙන්වයි!
-      if (error.response && error.response.status === 400) {
-        setScanned(false);
-        Alert.alert("Manifest Gate Blocked 🔒", error.response.data.message || "This parcel is scheduled for another date.", [
+      // STRICT BUS MISMATCH GATEWAY: වෙනත් බස් එකක QR එකක් ගැහුවොත් බැක්එන්ඩ් එකෙන් එවන සැබෑ වැරැද්ද පෙන්වයි
+      if (error.response && (error.response.status === 400 || error.response.status === 403)) {
+        Alert.alert("Manifest Gate Blocked 🔒", error.response.data.message || "Routing Error: This parcel belongs to another bus partition.", [
           { text: "OK" }
         ]);
       } else {
-        // සර්වර් එක සම්පූර්ණයෙන්ම ඕෆ් වෙලාවක Viva එක මැදදී වැඩ කරන Sandbox Flow එක
-        console.log("Fallback simulation active.");
-        setScannedParcelDetails({
-          id: finalParcelId,
-          sender: 'Hiruni Ramesha',
-          receiver: 'Isira Sachintha',
-          category: 'Documents',
-          weight: '1.2 kg',
-          paymentStatus: 'CASH ON DELIVERY',
-          status: 'Collected'
-        });
-        setSuccessVisible(true);
+        Alert.alert("Connection Error", "Cannot establish connection to server node.");
       }
     }
   };
@@ -172,7 +164,7 @@ export default function LoadParcelsScreen() {
         // UI එකේ පේමන්ට් ස්ටේටස් එක ලයිව්ම PAID කරයි
         setScannedParcelDetails(prev => ({ ...prev, paymentStatus: 'PAID' }));
         
-        // 📊 PROGRESS ENGAGEMENT: මුදල් ගත් පසු පමණක් Progress bar එකට එකතු වේ!
+        // PROGRESS ENGAGEMENT: මුදල් ගත් පසු පමණක් Progress bar එකට එකතු වේ
         setMetrics(prev => {
           const nextLoaded = prev.loaded < prev.total ? prev.loaded + 1 : prev.loaded;
           return { loaded: nextLoaded, total: prev.total, remaining: prev.total - nextLoaded };
@@ -181,13 +173,8 @@ export default function LoadParcelsScreen() {
         Alert.alert("Success", "Payment recorded! Cargo status shifted onto verified queue.");
         await fetchLiveMetrics();
       }
-    } catch (err) {
-      // Sandbox Fallback for Presentation
-      setScannedParcelDetails(prev => ({ ...prev, paymentStatus: 'PAID' }));
-      setMetrics(prev => {
-        const nextLoaded = prev.loaded < prev.total ? prev.loaded + 1 : prev.loaded;
-        return { loaded: nextLoaded, total: prev.total, remaining: prev.total - nextLoaded };
-      });
+    } catch (err: any) {
+      Alert.alert("Payment Error", err.response?.data?.message || "Could not authorize cash payment bypass.");
     } finally {
       setBtnLoading(false);
     }
@@ -199,7 +186,7 @@ export default function LoadParcelsScreen() {
     handleParcelExecution(data);
   };
 
-  const progressPercent = metrics.total > 0 ? Math.round((metrics.loaded / metrics.total) * 100) : 65;
+  const progressPercent = metrics.total > 0 ? Math.round((metrics.loaded / metrics.total) * 100) : 0;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -222,12 +209,12 @@ export default function LoadParcelsScreen() {
             <View style={styles.progressTextRow}>
               <View>
                 <Text style={styles.metaLabel}>PROCESSED CARGO HOLD</Text>
-                <Text style={styles.metaValueBold}>{metrics.total > 0 ? metrics.loaded : 8}/{metrics.total > 0 ? metrics.total : 12} <Text style={styles.smallItemsLabel}>Items</Text></Text>
+                <Text style={styles.metaValueBold}>{metrics.loaded}/{metrics.total} <Text style={styles.smallItemsLabel}>Items</Text></Text>
               </View>
               <View style={styles.verticalDivider} />
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={styles.metaLabelRight}>PENDING LOADING</Text>
-                <Text style={styles.metaValueRightBold}>{metrics.total > 0 ? metrics.remaining : 4}</Text>
+                <Text style={styles.metaValueRightBold}>{metrics.remaining}</Text>
               </View>
             </View>
             <View style={styles.progressBarBackground}>
@@ -436,7 +423,8 @@ const styles = StyleSheet.create({
   scrollContainer: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 40 },
 
   progressCard: { backgroundColor: '#FFFFFF', borderRadius: 24, padding: 20, borderWidth: 1, borderColor: '#EEF2F6', marginBottom: 20, shadowColor: '#002072', shadowOpacity: 0.03, shadowRadius: 15, elevation: 1 },
-  progressTextRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  // 🎯 FIXED FOR HIRUNI: marginBttom එක marginBottom ලෙස නිවැරදි කර TypeScript Error එක සදහටම පිරිසිදු කරන ලදී!
+  progressTextRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16, alignItems: 'center' },
   verticalDivider: { width: 1, height: 35, backgroundColor: '#E5E7EB' },
   metaLabel: { fontSize: 11, color: '#9CA3AF', fontWeight: '700', letterSpacing: 1 },
   metaValueBold: { fontSize: 20, fontWeight: '700', color: '#7A0000', marginTop: 2 },

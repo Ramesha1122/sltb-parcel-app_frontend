@@ -432,7 +432,7 @@ export default function BookParcelScreen() {
               <div class="instruction-number">1</div>
               <div class="instruction-text">
                 <h4>How to Pack the Parcel / පාර්සලය ඇසිරීම</h4>
-                <p><b>සිංහල:</b> පාර්සලයේ බරට ඔරොත්තු දෙන ශක්තිමත් කාඩ්බෝඩ් පෙට්ටියක් පාවිච්චි කරන්න. හිස්තැන් පත්තර කොළ වලින් පුරවා ටේප් යොදා හොඳින් සීල් කරන්න.</p>
+                <p><b>සිංහල:</b> .පාර්සලයේ බරට ඔරොත්තු දෙන ශක්තිමත් කාඩ්බෝඩ් පෙට්ටියක් පාවිච්චි කරන්න. හිස්තැන් පත්තර කොළ වලින් පුරවා ටේප් යොදා හොඳින් සීල් කරන්න.</p>
               </div>
             </div>
             <div class="instruction-item">
@@ -680,7 +680,15 @@ export default function BookParcelScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FAF9F6' },
-  header: { backgroundColor: '#7A0000', flexDirection: 'row', alignItems: 'center', paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 18, paddingBottom: 18, paddingHorizontal: 20 },
+  // 🎯 FIXED FOR HIRUNI: කැමරා නොච් එකට හසුනොවී Title එක සහ Back ඇරෝ එක පිරිසිදුව පෙනීමට padding එක ආරක්ෂිතව වැඩි කරන ලදී!
+  header: { 
+    backgroundColor: '#7A0000', 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight ? StatusBar.currentHeight + 16 : 40) : 48, 
+    paddingBottom: 18, 
+    paddingHorizontal: 20 
+  },
   headerTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '700' },
   scrollContainer: { paddingHorizontal: 16, paddingBottom: 40 },
   
