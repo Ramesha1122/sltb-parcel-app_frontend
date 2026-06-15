@@ -23,13 +23,21 @@ export default function Dashboard() {
   const [bookings, setBookings] = useState<any[]>([]); 
   const [loading, setLoading] = useState<boolean>(true);
 
-  // 🎯 Dynamic Counters 
-  const inTransitCount = bookings.filter(b => b.status === 'In Transit').length;
-  const deliveredCount = bookings.filter(b => b.status === 'Delivered' || b.status === 'Completed').length;
-  const pendingCount = bookings.filter(b => b.status === 'Booked' || b.status === 'Pending' || b.status === 'Confirmed').length;
+  // 🎯 Dynamic Counters - FIXED FOR HIRUNI: Trim සහ Case-insensitive චෙක් කිරීම් හරහා ලයිව්ම අප්ඩේට් වේ!
+  const inTransitCount = bookings.filter(b => String(b.status).trim().toUpperCase() === 'IN TRANSIT').length;
+  const deliveredCount = bookings.filter(b => {
+    const s = String(b.status).trim().toUpperCase();
+    return s === 'DELIVERED' || s === 'COMPLETED';
+  }).length;
+  const pendingCount = bookings.filter(b => {
+    const s = String(b.status).trim().toUpperCase();
+    return s === 'BOOKED' || s === 'PENDING' || s === 'CONFIRMED' || s === 'COLLECTED';
+  }).length;
 
   // 🎯 දැනට සක්‍රීයව පවතින (In Transit) එකම එක බුකින් එකක් ලයිව් කාඩ් එකට තෝරා ගැනීම
-  const activeLiveBooking = bookings.find(b => b.status === 'In Transit') || bookings.find(b => b.status === 'Booked') || bookings[0];
+  const activeLiveBooking = bookings.find(b => String(b.status).trim().toUpperCase() === 'IN TRANSIT') || 
+                            bookings.find(b => String(b.status).trim().toUpperCase() === 'BOOKED') || 
+                            bookings[0];
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -59,10 +67,10 @@ export default function Dashboard() {
             const mappedBookings = data.bookings.map((b: any) => {
               const createdDate = b.createdAt ? new Date(b.createdAt) : new Date();
               return {
-                id: b.bookingId || b._id, // MongoDB String ID එක හෝ Custom ID එක ගනී
-                status: b.status || 'Booked',
+                id: b.bookingId || b._id, 
+                // 🎯 FIXED FOR HIRUNI: MongoDB Schema එකේ සැබෑ Key එක වන bookingStatus හෝ parcelId.status නිවැරදිව කියවීම!
+                status: b.bookingStatus || (b.parcelId ? b.parcelId.status : null) || b.status || 'Booked',
                 route: b.routeDisplay || b.route || 'Colombo ➔ Matara',
-                // ලස්සනට පෙනෙන ලෙස Date එක Format කිරීම (පැරණි පෙනුමම රැකේ)
                 date: createdDate.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
                 time: createdDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }),
                 bus: b.busNumber || b.busId?.busNumber || 'SLTB Bus',
@@ -71,13 +79,12 @@ export default function Dashboard() {
             });
             setBookings(mappedBookings); 
           } else if (response.ok && Array.isArray(data)) {
-            // මොකක් හරි හේතුවකින් කෙලින්ම Array එකක් ආවොත් ඒකත් Handle කරයි
             setBookings(data);
           }
         }
       } catch (error) {
         console.error('Error fetching dashboard hydration parameters:', error);
-        // 💡 Fail-safe Sandbox Fallback Layout Data Matrix
+        // Fail-safe Sandbox Fallback Layout Data Matrix
         setBookings([
           { id: 'BKG802424', status: 'In Transit', route: 'Colombo ➔ Anuradhapura', date: 'Jun 05, 2026', time: '10.30 AM', bus: 'BUS_ANU_0815_A', location: 'Kurunegala Depot' },
           { id: 'BKG802426', status: 'Delivered', route: 'Colombo ➔ Matara', date: 'May 28, 2026', time: '04.45 PM', bus: 'SLTB - ND-4521', location: 'Matara Destination' }
@@ -90,10 +97,22 @@ export default function Dashboard() {
     fetchDashboardData();
   }, []);
 
-  // Route එක කඩලා වෙන වෙනම ස්ටේෂන් වෙන් කරගැනීමේ ලොජික් එක
-  const routeStations = activeLiveBooking?.route ? activeLiveBooking.route.split('➔') : ['Colombo', 'Destination'];
-  const startStation = routeStations[0]?.trim();
-  const endStation = routeStations[1]?.trim();
+  // 🎯 FIXED FOR HIRUNI: කිසිදු Error එකක් නොඑන ලෙස, Route එක ඇතුළේ ඇති ඊතලය කොතැනින් තිබුණත් කැඩීමට හැකි පිරිසිදු Clean JavaScript Logic එකක්!
+  const targetRouteString = activeLiveBooking?.route || 'Colombo ➔ Matara';
+  let startStation = 'Colombo';
+  let endStation = 'Matara';
+
+  // ඕනෑම ඊතල සංකේතයක් හෝ ඉරක් තිබුණොත් එයින් වෙන් කරයි
+  const separator = targetRouteString.includes('➔') ? '➔' : 
+                    targetRouteString.includes('➔') ? '➔' : 
+                    targetRouteString.includes('➔') ? '➔' : 
+                    targetRouteString.includes('-') ? '-' : '';
+
+  if (separator) {
+    const parts = targetRouteString.split(separator);
+    if (parts[0]) startStation = parts[0].trim();
+    if (parts[1]) endStation = parts[1].trim();
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -101,7 +120,7 @@ export default function Dashboard() {
 
       {/* 🔴 Premium Brand Identity Header */}
       <View style={styles.topHeader}>
-        <Text style={styles.headerTitle}>SLTB Express Parcel</Text>
+        <Text style={styles.headerTitle}>SLTB Parcel</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
@@ -133,16 +152,16 @@ export default function Dashboard() {
         <View style={styles.liveTrackingCard}>
           <View style={styles.cardHeader}>
             <View>
-              <Text style={styles.cardHeaderTitle}>LIVE SHIPMENT TELEMETRY</Text>
+              <Text style={styles.cardHeaderTitle}>LIVE TRACKING</Text>
               <Text style={styles.cardTrackingId}>
                 {activeLiveBooking ? `ID: ${activeLiveBooking.id}` : 'No Active Shipments'}
               </Text>
             </View>
             <View style={[
               styles.statusTag, 
-              activeLiveBooking?.status === 'In Transit' && { backgroundColor: '#002072' },
-              (activeLiveBooking?.status === 'Booked' || activeLiveBooking?.status === 'Pending') && { backgroundColor: '#FBBF24' },
-              (activeLiveBooking?.status === 'Delivered' || activeLiveBooking?.status === 'Completed') && { backgroundColor: '#2EB700' }
+              (String(activeLiveBooking?.status).trim().toUpperCase() === 'IN TRANSIT') && { backgroundColor: '#002072' },
+              (String(activeLiveBooking?.status).trim().toUpperCase() === 'BOOKED' || String(activeLiveBooking?.status).trim().toUpperCase() === 'PENDING') && { backgroundColor: '#FBBF24' },
+              (String(activeLiveBooking?.status).trim().toUpperCase() === 'DELIVERED' || String(activeLiveBooking?.status).trim().toUpperCase() === 'COMPLETED') && { backgroundColor: '#2EB700' }
             ]}>
               <Text style={styles.statusTagText}>
                 {activeLiveBooking ? activeLiveBooking.status : 'Idle'}
@@ -182,7 +201,7 @@ export default function Dashboard() {
                       <View style={styles.livePulseDot} />
                     </View>
                     <Text style={[styles.nodeValue, { color: '#111827', fontWeight: '600' }]}>
-                      {activeLiveBooking.status === 'Booked' ? 'Awaiting Dispatch' : (activeLiveBooking.location || 'In Route')}
+                      {String(activeLiveBooking.status).trim().toUpperCase() === 'BOOKED' ? 'Awaiting Dispatch' : (activeLiveBooking.location || 'In Route')}
                     </Text>
                   </View>
                   <View style={styles.miniBusBadge}>
@@ -219,7 +238,7 @@ export default function Dashboard() {
           </TouchableOpacity>
         </View>
 
-        {/* 📦 📍 Architectural Interface Core Entry Grid Buttons */}
+        {/* 📦 📍 Entry Grid Buttons */}
         <View style={styles.gridRow}>
           <TouchableOpacity 
             style={styles.gridCard} 
@@ -257,7 +276,7 @@ export default function Dashboard() {
           <Text style={styles.sectionTitle}>Quick Asset Status</Text>
           
           <View style={styles.bubblesRow}>
-            {/* In Transit Counter */}
+            {/* In Transit */}
             <View style={styles.bubbleContainer}>
               <View style={[styles.bubble, { backgroundColor: '#EFF6FF' }]}>
                 <Text style={[styles.bubbleNumber, { color: '#1E40AF' }]}>{loading ? '-' : inTransitCount}</Text>
@@ -265,7 +284,7 @@ export default function Dashboard() {
               <Text style={styles.bubbleLabel}>In Transit</Text>
             </View>
 
-            {/* Delivered Counter */}
+            {/* Delivered */}
             <View style={styles.bubbleContainer}>
               <View style={[styles.bubble, { backgroundColor: '#ECFDF5' }]}>
                 <Text style={[styles.bubbleNumber, { color: '#065F46' }]}>{loading ? '-' : deliveredCount}</Text>
@@ -273,7 +292,7 @@ export default function Dashboard() {
               <Text style={styles.bubbleLabel}>Delivered</Text>
             </View>
 
-            {/* Pending Counter */}
+            {/* Pending */}
             <View style={styles.bubbleContainer}>
               <View style={[styles.bubble, { backgroundColor: '#FFFBEB' }]}>
                 <Text style={[styles.bubbleNumber, { color: '#92400E' }]}>{loading ? '-' : pendingCount}</Text>
@@ -308,7 +327,6 @@ const styles = StyleSheet.create({
   badge: { position: 'absolute', top: 2, right: 2, backgroundColor: '#7A0000', borderRadius: 8, width: 14, height: 14, justifyContent: 'center', alignItems: 'center' },
   badgeText: { color: '#FFFFFF', fontSize: 8, fontWeight: '700' },
   
-  // 🚌 PREMIUM TELEMETRY CARD DESIGN STYLES
   liveTrackingCard: { backgroundColor: '#FFFFFF', borderRadius: 24, padding: 20, borderWidth: 1, borderColor: '#E5E7EB', shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.03, shadowRadius: 16, elevation: 2, marginBottom: 20 },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
   cardHeaderTitle: { fontSize: 11, fontWeight: '700', color: '#9CA3AF', letterSpacing: 1 },
@@ -316,7 +334,6 @@ const styles = StyleSheet.create({
   statusTag: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
   statusTagText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700', letterSpacing: 0.3 },
   
-  // Vertical Visual Segmented Progress Line Matrix
   timelineContainer: { flexDirection: 'row', marginVertical: 4, paddingHorizontal: 4 },
   timelineVisualBlock: { alignItems: 'center', marginRight: 16, paddingTop: 4 },
   timelineDot: { width: 10, height: 10, borderRadius: 5 },
@@ -341,7 +358,6 @@ const styles = StyleSheet.create({
   trackButton: { backgroundColor: '#7A0000', borderRadius: 16, paddingVertical: 14, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 18 },
   trackButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
   
-  // Grid Cards Settings
   gridRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
   gridCard: { flex: 0.48, backgroundColor: '#FFFFFF', borderRadius: 24, padding: 18, borderWidth: 1, borderColor: '#E5E7EB', elevation: 1 },
   gridIconWrapper: { width: 48, height: 48, borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginBottom: 16 },

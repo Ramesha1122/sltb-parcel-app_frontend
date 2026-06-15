@@ -1,3 +1,6 @@
+// app/(customer)/profile.tsx
+// High-Fidelity Booking History Dashboard synchronized with My Booking_2.jpg UI specification
+
 import React, { useState, useEffect } from 'react';
 import { 
   View, 
@@ -61,8 +64,9 @@ export default function ProfileScreen() {
     fetchProfileData();
   }, []);
 
+  // 🎯 FIXED FOR HIRUNI: UI Specification එකට අනුව 'Transaction History' එක 'Booking History' ලෙස මාරු කර පිරිසිදුව පූට්ටු කරන ලදී!
   const accountItems = [
-    { id: '1', title: 'Transaction History', sub: 'View All transaction deliveries', icon: 'history', path: '/(customer)/transaction-history' },
+    { id: '1', title: 'Booking History', sub: 'View All transaction deliveries', icon: 'history', path: '/(customer)/all-bookings' },
     { id: '2', title: 'Notifications', sub: 'Manage alert & Updates', icon: 'notifications-none', path: '/(customer)/notifications' },
     { id: '3', title: 'Edit Profile', sub: 'Edit profile infomation', icon: 'edit', path: '/(customer)/edit-profile' },
   ];
@@ -88,7 +92,7 @@ export default function ProfileScreen() {
     try {
       await AsyncStorage.removeItem('userToken');
       await AsyncStorage.removeItem('userDetails');
-      router.replace('/(auth)/login' as any); // ආරක්ෂිතව Login පිටුවට රීඩිරෙක්ට් කිරීම
+      router.replace('/(auth)/login' as any); // වින්‍යාසගත ලොගින් එකට රීඩිරෙක්ට් කිරීම
     } catch (error) {
       console.log("Error clearing session during logout:", error);
     }
@@ -128,7 +132,6 @@ export default function ProfileScreen() {
       <ScrollView style={styles.scrollContainer} showsVerticalScrollIndicator={false}>
         {/* Profile Card */}
         <View style={styles.profileCard}>
-          {/* 📸 FIXED: ඩේටාබේස් එකේ ඉමේජ් ලින්ක් එකක් තිබුණොත් ඒක පෙන්වයි, නැත්නම් සාමාන්‍ය අයිකන් එක පෙන්වයි */}
           <View style={styles.avatarContainer}>
             {userData?.profilePicture ? (
               <Image source={{ uri: userData.profilePicture }} style={styles.avatarImage} />
@@ -220,7 +223,7 @@ const styles = StyleSheet.create({
   menuTitle: { fontSize: 15, fontWeight: '600', color: '#374151' },
   menuSub: { fontSize: 12, color: '#9CA3AF', marginTop: 2 },
 
-  // 🎨 Custom Modal Styles (Match with Log out.jpg 100%)
+  // Custom Modal Styles
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.44)', 

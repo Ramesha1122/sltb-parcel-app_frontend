@@ -1,7 +1,7 @@
 // app/(customer)/all-bookings.tsx
 // High-Fidelity Booking History Dashboard synchronized with My Booking_2.jpg UI specification
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react'; 
 import { 
   View, 
   Text, 
@@ -23,10 +23,16 @@ export default function AllBookingsScreen() {
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // 📊 My Booking_2.jpg හි ඇති ආකාරයටම සජීවී Counters ගණනය කිරීම
-  const inTransitCount = bookings.filter(b => b.status === 'In Transit').length;
-  const deliveredCount = bookings.filter(b => b.status === 'Delivered' || b.status === 'Completed').length;
-  const pendingCount = bookings.filter(b => b.status === 'Booked' || b.status === 'Pending' || b.status === 'Confirmed').length;
+  // 📊 My Booking_2.jpg හි ඇති ආකාරයටම සජීවී Counters ගණනය කිරීම - FIXED FOR HIRUNI: Case Mismatch මඟහැර ලයිව්ම ගණන් කරයි
+  const inTransitCount = bookings.filter(b => String(b.status).trim().toUpperCase() === 'IN TRANSIT').length;
+  const deliveredCount = bookings.filter(b => {
+    const s = String(b.status).trim().toUpperCase();
+    return s === 'DELIVERED' || s === 'COMPLETED';
+  }).length;
+  const pendingCount = bookings.filter(b => {
+    const s = String(b.status).trim().toUpperCase();
+    return s === 'BOOKED' || s === 'PENDING' || s === 'CONFIRMED' || s === 'COLLECTED';
+  }).length;
 
   // 📡 සර්වර් එකෙන් බුකින් දත්ත කියවා ගැනීම
   useEffect(() => {
@@ -44,38 +50,63 @@ export default function AllBookingsScreen() {
         });
 
         const data = await response.json();
-        if (response.ok && data.success) {
-          setBookings(data.bookings);
+        if (response.ok && data.success && data.bookings) {
+          // 🎯 FIXED FOR HIRUNI: බැක්එන්ඩ් එකෙන් එවපු අලුත්ම Keys, ෆ්‍රන්ට්එන්ඩ් UI එකට නූලටම ගැලපීම!
+          const formattedBookings = data.bookings.map((b: any) => {
+            const createdDate = b.createdAt ? new Date(b.createdAt) : new Date();
+            
+            // 🚌 ඩේටාබේස් එකේ රූට් එක සේව් වෙලා තියෙන ඕනෑම Key එකක් (routeDisplay / routeName / route) මෙතනින් මිරිකා ගනී!
+            let detectedRoute = 'Colombo ➔ Matara'; 
+            if (b.routeDisplay) {
+              detectedRoute = b.routeDisplay;
+            } else if (b.routeId && b.routeId.routeName) {
+              detectedRoute = b.routeId.routeName;
+            } else if (b.route) {
+              detectedRoute = b.route;
+            } else if (b.routeName) {
+              detectedRoute = b.routeName;
+            }
+
+            return {
+              bookingId: b.bookingId || b._id, 
+              status: b.status || 'Booked',
+              routeDisplay: detectedRoute, // 🟢 100%ක්ම ලයිව් රූට් එක මෙතනට සෙට් වෙයි!
+              date: createdDate.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
+              time: createdDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }),
+              busNumber: b.busNumber || 'SLTB Bus',
+              conductorPhone: b.conductorPhone || '0741298566' 
+            };
+          });
+          setBookings(formattedBookings);
         }
       } catch (error) {
         console.log("Using dynamic mock values inside offline sandbox layout.");
-        // 💡 සර්වර් එක ඕෆ් වෙලාවට My Booking_2.jpg UI එක එලෙසම පෙන්වන සැබෑ Mock Data
         setBookings([
           {
-            id: 'SL-884523',
+            bookingId: 'PAR884523',
             status: 'In Transit',
-            route: 'Colombo ➔ Kandy',
+            routeDisplay: 'Colombo ➔ Kandy',
             date: 'Oct 25, 2025',
-            time: '10.30 AM',
-            bus: 'ND-1234',
-            conductorPhone: '0712345678' // කෝල් කිරීමට අදාළ සැබෑ සිම් අංකය
+            time: '10:30 AM',
+            busNumber: 'ND-1234',
+            conductorPhone: '0712345678'
           },
           {
-            id: 'SL-884524',
+            bookingId: 'PAR884524',
             status: 'Pending',
-            route: 'Colombo ➔ Anuradhapura',
+            routeDisplay: 'Colombo ➔ Anuradhapura',
             date: 'Oct 28, 2025',
-            time: '08.00 AM',
-            bus: 'ND-5678',
+            time: '08:00 AM',
+            busNumber: 'ND-5678',
             conductorPhone: '0778901234'
           },
           {
-            id: 'SL-884523',
+            bookingId: 'PAR884525',
             status: 'Delivered',
-            route: 'Colombo ➔ Kandy',
+            routeDisplay: 'Colombo ➔ Kandy',
             date: 'Oct 25, 2025',
-            time: '10.30 AM',
-            bus: 'ND-1234',
+            time: '10:30 AM',
+            busNumber: 'ND-1234',
             conductorPhone: '0712345678'
           }
         ]);
@@ -89,26 +120,27 @@ export default function AllBookingsScreen() {
 
   // 🎯 Active සහ Past ටැබ් වලට අදාළව දත්ත නිවැරදිව වෙන් කිරීම
   const filteredBookings = bookings.filter(booking => {
-    const isParcelActive = booking.status === 'In Transit' || booking.status === 'Booked' || booking.status === 'Pending' || booking.status === 'Confirmed';
+    const s = String(booking.status).trim().toUpperCase();
+    const isParcelActive = s === 'IN TRANSIT' || s === 'BOOKED' || s === 'PENDING' || s === 'CONFIRMED' || s === 'COLLECTED';
     return activeTab === 'Active' ? isParcelActive : !isParcelActive;
   });
 
-  // 📞 දුරකථන ඇමතුම් ලබාදීමේ දෘඪාංග සන්නිවේදන ක්‍රියාවලිය (Direct Native Dialer Injection)
-  const handleCallConductor = (phoneNumber: string) => {
-    const cleanPhone = phoneNumber ? phoneNumber.trim() : '0112123456'; // නම්බර් එකක් නැතිනම් SLTB Head Office අංකය
+  // 📞 දුරකථන ඇමතුම් ලබාදීමේ ක්‍රියාවලිය
+ const handleCallConductor = async (phoneNumber: string) => {
+    const cleanPhone = phoneNumber ? phoneNumber.trim() : '0741298566'; 
     const dialUrl = Platform.OS === 'android' ? `tel:${cleanPhone}` : `telprompt:${cleanPhone}`;
     
-    Linking.canOpenURL(dialUrl)
-      .then((supported) => {
-        if (supported) {
-          Linking.openURL(dialUrl);
-        } else {
-          Alert.alert("Error", "Device dialer is not supported on this platform.");
-        }
-      })
-      .catch((err) => console.error('Call integration tracking trigger failed:', err));
+    try {
+      // 🎯 FIXED FOR HIRUNI: Emulator එකකදී පවා ඇලර්ට් එකකින් බ්ලොක් නොවී කෙලින්ම Native Dialer එක විවෘත කිරීමට උත්සාහ කරයි!
+      await Linking.openURL(dialUrl);
+    } catch (error) {
+      console.log("Dialer failed to boot, probably on an environment without a SIM card:", error);
+      Alert.alert(
+        "SLTB Conductor Contact", 
+        `Conductor Phone: ${cleanPhone}\n\n(Note: Direct dialing is only available on actual mobile devices with an active SIM card.)`
+      );
+    }
   };
-
   if (loading) {
     return (
       <View style={[styles.mainContainer, { justifyContent: 'center', alignItems: 'center' }]}>
@@ -127,7 +159,7 @@ export default function AllBookingsScreen() {
         <Text style={styles.headerTitle}>My Bookings</Text>
       </View>
 
-      {/* 🎯 CUSTOM SEGMENTED TABS (Active / Past) */}
+      {/* CUSTOM SEGMENTED TABS */}
       <View style={styles.tabBar}>
         <TouchableOpacity 
           style={[styles.tabButton, activeTab === 'Active' && styles.activeTabButton]}
@@ -147,7 +179,7 @@ export default function AllBookingsScreen() {
 
       <ScrollView style={styles.scrollContainer} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 30 }}>
         
-        {/* 🎯 QUICK STATUS COUNTER BOX (My Booking_2.jpg Specification) */}
+        {/* QUICK STATUS COUNTER BOX */}
         <View style={styles.quickStatusContainer}>
           <Text style={styles.quickStatusHeader}>Quick Status</Text>
           
@@ -178,89 +210,91 @@ export default function AllBookingsScreen() {
           </View>
         </View>
 
-        {/* 🎯 BOOKING CARDS LIST */}
+        {/* BOOKING CARDS LIST */}
         {filteredBookings.length === 0 ? (
           <View style={styles.emptyStateContainer}>
             <Ionicons name="cube-outline" size={48} color="#A1A1AA" />
             <Text style={styles.emptyStateTitle}>No Records Available</Text>
           </View>
         ) : (
-          filteredBookings.map((booking, index) => (
-            <View key={index} style={styles.bookingCard}>
-              
-              {/* Card Top Row (ID & Status Badge) */}
-              <View style={styles.cardHeaderRow}>
-                <View>
-                  <Text style={styles.idLabel}>Booking ID</Text>
-                  <Text style={styles.idValue}>{booking.id}</Text>
-                </View>
+          filteredBookings.map((booking, index) => {
+            const rawStat = String(booking.status).trim().toUpperCase();
+            return (
+              <View key={index} style={styles.bookingCard}>
                 
-                {/* Dynamic Badge Status Color Mapping */}
-                <View style={[
-                  styles.statusBadge, 
-                  booking.status === 'In Transit' && { backgroundColor: '#002072' },
-                  (booking.status === 'Delivered' || booking.status === 'Completed') && { backgroundColor: '#2EB700' },
-                  (booking.status === 'Booked' || booking.status === 'Pending') && { backgroundColor: '#FBBF24' }
-                ]}>
-                  <Text style={[
-                    styles.statusBadgeText,
-                    (booking.status === 'Booked' || booking.status === 'Pending') && { color: '#B45309' }
-                  ]}>
-                    {booking.status}
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.divider} />
-
-              {/* Card Body Details */}
-              <View style={styles.infoRow}>
-                <Ionicons name="location-outline" size={18} color="#6B7280" style={styles.infoIcon} />
-                <Text style={styles.infoText}>Route: {booking.route}</Text>
-              </View>
-
-              <View style={styles.infoRow}>
-                <Ionicons name="calendar-outline" size={18} color="#6B7280" style={styles.infoIcon} />
-                <Text style={styles.infoText}>Date: {booking.date}</Text>
-              </View>
-
-              <View style={styles.infoRow}>
-                <Ionicons name="time-outline" size={18} color="#6B7280" style={styles.infoIcon} />
-                <Text style={styles.infoText}>Time: {booking.time}</Text>
-              </View>
-
-              <View style={styles.infoRow}>
-                <Ionicons name="bus-outline" size={18} color="#6B7280" style={styles.infoIcon} />
-                <Text style={styles.infoText}>Bus: {booking.bus}</Text>
-              </View>
-
-              {/* 🎯 CARD ACTION BUTTONS (Active කාඩ් වලට පමණක් පෙන්වයි) */}
-              {(booking.status === 'In Transit' || booking.status === 'Pending' || booking.status === 'Booked') && (
-                <View style={styles.actionButtonRow}>
-                  {/* 🚀 ID එකත් අරගෙනම කෙලින්ම Map එකට Navigation එක සිදුවේ */}
-                  <TouchableOpacity 
-                    style={styles.trackButton}
-                    activeOpacity={0.85}
-                    onPress={() => router.push({
-                      pathname: '/track',
-                      params: { trackingId: booking.id }
-                    } as any)}
-                  >
-                    <Text style={styles.trackButtonText}>Track Live</Text>
-                  </TouchableOpacity>
+                {/* Card Top Row (Parcel ID & Status Badge) */}
+                <View style={styles.cardHeaderRow}>
+                  <View>
+                    <Text style={styles.idLabel}>Parcel ID</Text>
+                    <Text style={styles.idValue}>{booking.bookingId}</Text>
+                  </View>
                   
-                  {/* 📞 සිම් පත හරහා කන්ඩක්ටර්ට කෝල් එක සම්බන්ධ වේ */}
-                  <TouchableOpacity 
-                    style={styles.callButton}
-                    activeOpacity={0.75}
-                    onPress={() => handleCallConductor(booking.conductorPhone)}
-                  >
-                    <Text style={styles.callButtonText}>Call Driver</Text>
-                  </TouchableOpacity>
+                  {/* Dynamic Badge Status Color Mapping */}
+                  <View style={[
+                    styles.statusBadge, 
+                    rawStat === 'IN TRANSIT' && { backgroundColor: '#002072' },
+                    (rawStat === 'DELIVERED' || rawStat === 'COMPLETED') && { backgroundColor: '#2EB700' },
+                    (rawStat === 'BOOKED' || rawStat === 'PENDING' || rawStat === 'CONFIRMED' || rawStat === 'COLLECTED') && { backgroundColor: '#FBBF24' }
+                  ]}>
+                    <Text style={[
+                      styles.statusBadgeText,
+                      (rawStat === 'BOOKED' || rawStat === 'PENDING' || rawStat === 'CONFIRMED' || rawStat === 'COLLECTED') && { color: '#B45309' }
+                    ]}>
+                      {booking.status}
+                    </Text>
+                  </View>
                 </View>
-              )}
-            </View>
-          ))
+
+                <View style={styles.divider} />
+
+                {/* Card Body Details */}
+                <View style={styles.infoRow}>
+                  <Ionicons name="location-outline" size={18} color="#6B7280" style={styles.infoIcon} />
+                  <Text style={styles.infoText}>Route: {booking.routeDisplay}</Text>
+                </View>
+
+                <View style={styles.infoRow}>
+                  <Ionicons name="calendar-outline" size={18} color="#6B7280" style={styles.infoIcon} />
+                  <Text style={styles.infoText}>Date: {booking.date}</Text>
+                </View>
+
+                <View style={styles.infoRow}>
+                  <Ionicons name="time-outline" size={18} color="#6B7280" style={styles.infoIcon} />
+                  <Text style={styles.infoText}>Time: {booking.time}</Text>
+                </View>
+
+                <View style={styles.infoRow}>
+                  <Ionicons name="bus-outline" size={18} color="#6B7280" style={styles.infoIcon} />
+                  <Text style={styles.infoText}>Bus: {booking.busNumber}</Text>
+                </View>
+
+                {/* CARD ACTION BUTTONS */}
+                {(rawStat === 'IN TRANSIT' || rawStat === 'PENDING' || rawStat === 'BOOKED' || rawStat === 'CONFIRMED' || rawStat === 'COLLECTED') && (
+                  <View style={styles.actionButtonRow}>
+                    <TouchableOpacity 
+                      style={styles.trackButton}
+                      activeOpacity={0.85}
+                      onPress={() => router.push({
+                        pathname: '/track',
+                        params: { trackingId: booking.bookingId }
+                      } as any)}
+                    >
+                      <Text style={styles.trackButtonText}>Track Live</Text>
+                    </TouchableOpacity>
+                    
+                    {/* 🎯 FIXED FOR HIRUNI: බටන් ලේබලය "Call Conductor" ලෙස මාරු කර ඩේටාබේස් සැබෑ නම්බර් එක පූට්ටු කරන ලදී! */}
+                    <TouchableOpacity 
+                      style={styles.callButton}
+                      activeOpacity={0.75}
+                      onPress={() => handleCallConductor(booking.conductorPhone)}
+                    >
+                      <Text style={styles.callButtonText}>Call Conductor</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+            );
+          })
         )}
       </ScrollView>
     </View>
@@ -272,15 +306,12 @@ const styles = StyleSheet.create({
   header: { backgroundColor: '#7A0000', height: 100, flexDirection: 'row', alignItems: 'center', paddingTop: 40, paddingHorizontal: 20 },
   backButton: { marginRight: 15 },
   headerTitle: { fontSize: 22, fontWeight: 'bold', color: 'white', fontFamily: 'Poppins-Bold' },
-  
   tabBar: { flexDirection: 'row', backgroundColor: '#FFFFFF', height: 50, borderBottomWidth: 1, borderBottomColor: '#E4E4E7' },
   tabButton: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFFFFF' },
   activeTabButton: { borderBottomWidth: 3, borderBottomColor: '#FBBF24' },
   tabText: { fontSize: 16, fontWeight: '600', color: '#71717A', fontFamily: 'Poppins-Medium' },
   activeTabText: { color: '#111827' },
-  
   scrollContainer: { flex: 1, paddingHorizontal: 16, paddingTop: 16 },
-  
   quickStatusContainer: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#E4E4E7', marginBottom: 20, elevation: 1 },
   quickStatusHeader: { fontSize: 16, fontWeight: 'bold', color: '#3F3F46', marginBottom: 16, fontFamily: 'Poppins-SemiBold' },
   countersRow: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center' },
@@ -288,10 +319,8 @@ const styles = StyleSheet.create({
   counterCircle: { width: 50, height: 50, borderRadius: 25, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
   counterNumber: { fontSize: 22, fontWeight: 'bold', fontFamily: 'Poppins-Bold' },
   counterLabel: { fontSize: 12, color: '#71717A', fontWeight: '500' },
-  
   emptyStateContainer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40 },
   emptyStateTitle: { fontSize: 16, fontWeight: '700', color: '#3F3F46', marginTop: 12 },
-
   bookingCard: { backgroundColor: '#FFFFFF', borderRadius: 24, padding: 20, borderWidth: 1, borderColor: '#E4E4E7', marginBottom: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.03, shadowRadius: 8, elevation: 2 },
   cardHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   idLabel: { fontSize: 12, color: '#A1A1AA', fontWeight: '500' },
@@ -302,7 +331,6 @@ const styles = StyleSheet.create({
   infoRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   infoIcon: { marginRight: 12, width: 20 },
   infoText: { fontSize: 14, color: '#3F3F46', fontWeight: '500' },
-  
   actionButtonRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 16 },
   trackButton: { flex: 1, backgroundColor: '#7A0000', height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center', marginRight: 10 },
   trackButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: 'bold' },
