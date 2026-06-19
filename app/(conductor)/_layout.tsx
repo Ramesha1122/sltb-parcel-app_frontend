@@ -39,28 +39,7 @@ export default function ConductorLayout() {
         }}
       />
 
-      {/* 🚨 2. LOAD PARCELS (HIDDEN STACK SCREEN) */}
-      {/* 🎯 FIXED: මේ පිටුව යට තියෙන Nav Bar එකේ බොත්තමක් විදිහට පෙන්වන්නේ නැහැ, හැබැයි Dashboard එකෙන් push කරාම ලස්සනට වැඩ කරනවා */}
-      <Tabs.Screen
-        name="load" 
-        options={{
-          href: null, // 🔥 MAGIC LINE: මේක නිසා Nav Bar එකේ මේකට බොත්තමක් හැදෙන්නේ නැහැ!
-          tabBarStyle: { display: 'none' }, // 🚚 Scanning කරද්දී යට තියෙන Nav Bar එක සම්පූර්ණයෙන්ම හංගනවා (onboard new.jpg එකේ විදිහටම)
-        }}
-      />
-
-      {/* 🔍 3. QR Scanner පිටුව */}
-      <Tabs.Screen
-        name="scanner"
-        options={{
-          title: 'Scan',
-          tabBarIcon: ({ color, focused }) => (
-            <MaterialCommunityIcons name={focused ? "qrcode-scan" : "barcode-scan"} size={24} color={color} />
-          ),
-        }}
-      />
-
-      {/* 📦 4. All Parcels පිටුව */}
+      {/* 📦 2. All Parcels පිටුව (🎯 FIXED FOR HIRUNI: Account එකට කලින් පෙනෙන විදිහට ස්ථානගත කළා) */}
       <Tabs.Screen
         name="all-parcels"
         options={{
@@ -71,13 +50,42 @@ export default function ConductorLayout() {
         }}
       />
 
-      {/* 👤 5. Account/Profile පිටුව */}
+      {/* 👤 3. Account/Profile පිටුව (🎯 FIXED FOR HIRUNI: Parcels වලට පසුව පෙනෙන විදිහට ස්ථානගත කළා) */}
       <Tabs.Screen
         name="profile"
         options={{
           title: 'Account',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? "person" : "person-outline"} size={24} color={color} />
+          ),
+        }}
+      />
+
+      {/* 🚨 4. LOAD PARCELS (HIDDEN STACK SCREEN) */}
+      <Tabs.Screen
+        name="load" 
+        options={{
+          href: null, 
+          tabBarStyle: { display: 'none' }, 
+        }}
+      />
+
+      {/* 🤝 5. DELIVERY SCAN (HIDDEN STACK SCREEN) */}
+      <Tabs.Screen
+        name="delivery-scan" 
+        options={{
+          href: null, 
+          tabBarStyle: { display: 'none' }, 
+        }}
+      />
+
+      {/* 🔍 6. QR Scanner පිටුව */}
+      <Tabs.Screen
+        name="scanner"
+        options={{
+          title: 'Scan',
+          tabBarIcon: ({ color, focused }) => (
+            <MaterialCommunityIcons name={focused ? "qrcode-scan" : "barcode-scan"} size={24} color={color} />
           ),
         }}
       />

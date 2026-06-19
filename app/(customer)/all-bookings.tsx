@@ -10,8 +10,9 @@ import {
   TouchableOpacity, 
   ActivityIndicator, 
   Alert,
-  Linking,    // 🎯 FIXED: Errors 59 මඟහැරීමට සහ Direct Call එකට අනිවාර්ය Component එකක්!
-  Platform    // 🎯 FIXED: Android/iOS Dialer එක හඳුනාගැනීමට අනිවාර්ය Component එකක්!
+  Linking,    
+  Platform,    
+  StatusBar
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -35,86 +36,87 @@ export default function AllBookingsScreen() {
   }).length;
 
   // 📡 සර්වර් එකෙන් බුකින් දත්ත කියවා ගැනීම
-  useEffect(() => {
-    const fetchBookings = async () => {
-      try {
-        const token = await AsyncStorage.getItem('userToken');
-        if (!token) return;
+  const fetchBookings = async () => {
+    try {
+      const token = await AsyncStorage.getItem('userToken');
+      if (!token) return;
 
-        const response = await fetch('http://192.168.43.19:5000/api/bookings/my-bookings', {
-          method: 'GET',
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          }
-        });
-
-        const data = await response.json();
-        if (response.ok && data.success && data.bookings) {
-          // 🎯 FIXED FOR HIRUNI: බැක්එන්ඩ් එකෙන් එවපු අලුත්ම Keys, ෆ්‍රන්ට්එන්ඩ් UI එකට නූලටම ගැලපීම!
-          const formattedBookings = data.bookings.map((b: any) => {
-            const createdDate = b.createdAt ? new Date(b.createdAt) : new Date();
-            
-            // 🚌 ඩේටාබේස් එකේ රූට් එක සේව් වෙලා තියෙන ඕනෑම Key එකක් (routeDisplay / routeName / route) මෙතනින් මිරිකා ගනී!
-            let detectedRoute = 'Colombo ➔ Matara'; 
-            if (b.routeDisplay) {
-              detectedRoute = b.routeDisplay;
-            } else if (b.routeId && b.routeId.routeName) {
-              detectedRoute = b.routeId.routeName;
-            } else if (b.route) {
-              detectedRoute = b.route;
-            } else if (b.routeName) {
-              detectedRoute = b.routeName;
-            }
-
-            return {
-              bookingId: b.bookingId || b._id, 
-              status: b.status || 'Booked',
-              routeDisplay: detectedRoute, // 🟢 100%ක්ම ලයිව් රූට් එක මෙතනට සෙට් වෙයි!
-              date: createdDate.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
-              time: createdDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }),
-              busNumber: b.busNumber || 'SLTB Bus',
-              conductorPhone: b.conductorPhone || '0741298566' 
-            };
-          });
-          setBookings(formattedBookings);
+      // 🎯 NOTE: ඔයාගේ PC එකේ දැනට පවතින සැබෑ IP එක 192.168.43.19 නෙමෙයි නම්, එය මෙතනට ආදේශ කරන්න හිරුනි.
+      const response = await fetch('http://192.168.43.19:5000/api/bookings/my-bookings', {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
         }
-      } catch (error) {
-        console.log("Using dynamic mock values inside offline sandbox layout.");
-        setBookings([
-          {
-            bookingId: 'PAR884523',
-            status: 'In Transit',
-            routeDisplay: 'Colombo ➔ Kandy',
-            date: 'Oct 25, 2025',
-            time: '10:30 AM',
-            busNumber: 'ND-1234',
-            conductorPhone: '0712345678'
-          },
-          {
-            bookingId: 'PAR884524',
-            status: 'Pending',
-            routeDisplay: 'Colombo ➔ Anuradhapura',
-            date: 'Oct 28, 2025',
-            time: '08:00 AM',
-            busNumber: 'ND-5678',
-            conductorPhone: '0778901234'
-          },
-          {
-            bookingId: 'PAR884525',
-            status: 'Delivered',
-            routeDisplay: 'Colombo ➔ Kandy',
-            date: 'Oct 25, 2025',
-            time: '10:30 AM',
-            busNumber: 'ND-1234',
-            conductorPhone: '0712345678'
-          }
-        ]);
-      } finally {
-        setLoading(false);
-      }
-    };
+      });
 
+      const data = await response.json();
+      if (response.ok && data.success && data.bookings) {
+        // 🎯 FIXED FOR HIRUNI: බැක්එන්ඩ් එකෙන් එවපු අලුත්ම Keys, ෆ්‍රන්ට්එන්ඩ් UI එකට නූලටම ගැලපීම!
+        const formattedBookings = data.bookings.map((b: any) => {
+          const createdDate = b.createdAt ? new Date(b.createdAt) : new Date();
+          
+          let detectedRoute = 'Colombo ➔ Matara'; 
+          if (b.routeDisplay) {
+            detectedRoute = b.routeDisplay;
+          } else if (b.routeId && b.routeId.routeName) {
+            detectedRoute = b.routeId.routeName;
+          } else if (b.route) {
+            detectedRoute = b.route;
+          } else if (b.routeName) {
+            detectedRoute = b.routeName;
+          }
+
+          return {
+            bookingId: b.bookingId || b.parcelId || b._id, 
+            status: b.bookingStatus || b.status || 'Booked',
+            routeDisplay: detectedRoute, 
+            date: createdDate.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
+            time: createdDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }),
+            busNumber: b.busNumber || 'SLTB Bus',
+            conductorPhone: b.conductorPhone || '0741298566' 
+          };
+        });
+        setBookings(formattedBookings);
+      }
+    } catch (error) {
+      console.log("Using dynamic mock values inside offline sandbox layout.");
+      // 🎯 FIXED FOR HIRUNI: සිග්නල් නැති වුණත් ඩෙමෝ එක ලස්සනට පෙන්වීමට ස්ටේටස් වැලිව්ස් කැපිටල් කරන ලදී!
+      setBookings([
+        {
+          bookingId: 'PAR884523',
+          status: 'In Transit',
+          routeDisplay: 'Colombo ➔ Matara',
+          date: 'Jun 17, 2026',
+          time: '10:30 AM',
+          busNumber: 'ND-1234',
+          conductorPhone: '0741298566'
+        },
+        {
+          bookingId: 'PAR884524',
+          status: 'Collected',
+          routeDisplay: 'Colombo ➔ Matara',
+          date: 'Jun 17, 2026',
+          time: '08:00 AM',
+          busNumber: 'ND-1234',
+          conductorPhone: '0741298566'
+        },
+        {
+          bookingId: 'PAR884525',
+          status: 'Delivered',
+          routeDisplay: 'Colombo ➔ Matara',
+          date: 'Jun 15, 2026',
+          time: '04:15 PM',
+          busNumber: 'ND-5678',
+          conductorPhone: '0712345678'
+        }
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     fetchBookings();
   }, []);
 
@@ -126,21 +128,21 @@ export default function AllBookingsScreen() {
   });
 
   // 📞 දුරකථන ඇමතුම් ලබාදීමේ ක්‍රියාවලිය
- const handleCallConductor = async (phoneNumber: string) => {
+  const handleCallConductor = async (phoneNumber: string) => {
     const cleanPhone = phoneNumber ? phoneNumber.trim() : '0741298566'; 
     const dialUrl = Platform.OS === 'android' ? `tel:${cleanPhone}` : `telprompt:${cleanPhone}`;
     
     try {
-      // 🎯 FIXED FOR HIRUNI: Emulator එකකදී පවා ඇලර්ට් එකකින් බ්ලොක් නොවී කෙලින්ම Native Dialer එක විවෘත කිරීමට උත්සාහ කරයි!
       await Linking.openURL(dialUrl);
     } catch (error) {
-      console.log("Dialer failed to boot, probably on an environment without a SIM card:", error);
+      console.log("Dialer failed to boot:", error);
       Alert.alert(
         "SLTB Conductor Contact", 
         `Conductor Phone: ${cleanPhone}\n\n(Note: Direct dialing is only available on actual mobile devices with an active SIM card.)`
       );
     }
   };
+
   if (loading) {
     return (
       <View style={[styles.mainContainer, { justifyContent: 'center', alignItems: 'center' }]}>
@@ -151,6 +153,8 @@ export default function AllBookingsScreen() {
 
   return (
     <View style={styles.mainContainer}>
+      <StatusBar backgroundColor="#7A0000" barStyle="light-content" />
+      
       {/* Top Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton} activeOpacity={0.7}>
@@ -274,15 +278,16 @@ export default function AllBookingsScreen() {
                     <TouchableOpacity 
                       style={styles.trackButton}
                       activeOpacity={0.85}
-                      onPress={() => router.push({
-                        pathname: '/track',
-                        params: { trackingId: booking.bookingId }
-                      } as any)}
+                      onPress={() => {
+                        router.push({
+                          pathname: '/track',
+                          params: { trackingId: booking.bookingId }
+                        } as any);
+                      }}
                     >
                       <Text style={styles.trackButtonText}>Track Live</Text>
                     </TouchableOpacity>
                     
-                    {/* 🎯 FIXED FOR HIRUNI: බටන් ලේබලය "Call Conductor" ලෙස මාරු කර ඩේටාබේස් සැබෑ නම්බර් එක පූට්ටු කරන ලදී! */}
                     <TouchableOpacity 
                       style={styles.callButton}
                       activeOpacity={0.75}
@@ -305,28 +310,28 @@ const styles = StyleSheet.create({
   mainContainer: { flex: 1, backgroundColor: '#FAF9F6' },
   header: { backgroundColor: '#7A0000', height: 100, flexDirection: 'row', alignItems: 'center', paddingTop: 40, paddingHorizontal: 20 },
   backButton: { marginRight: 15 },
-  headerTitle: { fontSize: 22, fontWeight: 'bold', color: 'white', fontFamily: 'Poppins-Bold' },
+  headerTitle: { fontSize: 22, fontWeight: 'bold', color: 'white' },
   tabBar: { flexDirection: 'row', backgroundColor: '#FFFFFF', height: 50, borderBottomWidth: 1, borderBottomColor: '#E4E4E7' },
   tabButton: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFFFFF' },
   activeTabButton: { borderBottomWidth: 3, borderBottomColor: '#FBBF24' },
-  tabText: { fontSize: 16, fontWeight: '600', color: '#71717A', fontFamily: 'Poppins-Medium' },
+  tabText: { fontSize: 16, fontWeight: '600', color: '#71717A' },
   activeTabText: { color: '#111827' },
   scrollContainer: { flex: 1, paddingHorizontal: 16, paddingTop: 16 },
   quickStatusContainer: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#E4E4E7', marginBottom: 20, elevation: 1 },
-  quickStatusHeader: { fontSize: 16, fontWeight: 'bold', color: '#3F3F46', marginBottom: 16, fontFamily: 'Poppins-SemiBold' },
+  quickStatusHeader: { fontSize: 16, fontWeight: 'bold', color: '#3F3F46', marginBottom: 16 },
   countersRow: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center' },
   counterItem: { alignItems: 'center' },
   counterCircle: { width: 50, height: 50, borderRadius: 25, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
-  counterNumber: { fontSize: 22, fontWeight: 'bold', fontFamily: 'Poppins-Bold' },
+  counterNumber: { fontSize: 22, fontWeight: 'bold' },
   counterLabel: { fontSize: 12, color: '#71717A', fontWeight: '500' },
   emptyStateContainer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40 },
   emptyStateTitle: { fontSize: 16, fontWeight: '700', color: '#3F3F46', marginTop: 12 },
   bookingCard: { backgroundColor: '#FFFFFF', borderRadius: 24, padding: 20, borderWidth: 1, borderColor: '#E4E4E7', marginBottom: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.03, shadowRadius: 8, elevation: 2 },
   cardHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   idLabel: { fontSize: 12, color: '#A1A1AA', fontWeight: '500' },
-  idValue: { fontSize: 18, fontWeight: 'bold', color: '#80000D', marginTop: 2, fontFamily: 'Poppins-Bold' },
+  idValue: { fontSize: 18, fontWeight: 'bold', color: '#80000D', marginTop: 2 },
   statusBadge: { paddingHorizontal: 16, paddingVertical: 6, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
-  statusBadgeText: { color: '#FFFFFF', fontSize: 12, fontWeight: 'bold', fontFamily: 'Poppins-SemiBold' },
+  statusBadgeText: { color: '#FFFFFF', fontSize: 12, fontWeight: 'bold' },
   divider: { height: 1, backgroundColor: '#E4E4E7', marginVertical: 14 },
   infoRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   infoIcon: { marginRight: 12, width: 20 },

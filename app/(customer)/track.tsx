@@ -14,8 +14,8 @@ import {
   SafeAreaView,
   Modal,
   Linking,
-  Platform, // 🎯 FIXED: Platform මොඩියුලය එකතු කරන ලදී
-  StatusBar // 🎯 FIXED: StatusBar මොඩියුලය එකතු කරන ලදී
+  Platform, 
+  StatusBar 
 } from 'react-native';
 import { Ionicons, FontAwesome5, MaterialCommunityIcons, FontAwesome } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router'; 
@@ -55,7 +55,7 @@ export default function TrackScreen() {
     const cleanId = idToSearch.trim().toUpperCase();
     if (!cleanId) return;
 
-    loading && setLoading(true);
+    setLoading(true);
     try {
       const resParcel = await fetch(`http://192.168.43.19:5000/api/parcels/details/${cleanId}`);
       const parcel = await resParcel.json();
@@ -177,12 +177,24 @@ export default function TrackScreen() {
   // ====================================================
   // VIEW 2: RESULT SCREEN 
   // ====================================================
-  const rawStatus = timeline.length > 0 ? timeline[timeline.length - 1].status : (parcelData?.status || 'Booked');
+  // 🎯 FIXED FOR HIRUNI: ඔබ්ජෙක්ට් එකේ කීස් (keys) හිස් වුවත් 100%ක්ම නිවැරදි ස්ටේටස් එක ලබා ගැනීමට Fallback එක ශක්තිමත් කරන ලදී!
+  const lastTimelineObj = timeline.length > 0 ? timeline[timeline.length - 1] : null;
+  const rawStatus = parcelData?.status || (lastTimelineObj ? (lastTimelineObj.status || lastTimelineObj.bookingStatus) : 'Booked');
   
   // 🎯 FIXED CASE MAPPING: සසඳන වෙලාවෙ විතරක් අකුරු ලොකු කර බලන නිසා ඩිසයින් එක 100%ක්ම ලයිව් වැඩ කරයි!
-  const currentStepIndex = ALL_STEPS.findIndex(s => 
+  let currentStepIndex = ALL_STEPS.findIndex(s => 
     String(s.status).trim().toUpperCase() === String(rawStatus).trim().toUpperCase()
   );
+
+  // 🤝 [HIRUNI LOGIC UPDATE]: පාර්සලය කෙලින්ම Delivered වුණොත් At Counter එකත් පසුකර Delivered පියවරටම (Index 5) බලහත්කාරයෙන් සෙට් කරයි!
+  if (String(rawStatus).trim().toUpperCase() === 'DELIVERED') {
+    currentStepIndex = 5; 
+  }
+
+  // 🎯 Collected අවස්ථාවේදී ඉන්ඩෙක්ස් එක නිවැරදිව ස්ථානගත වී නොමැති නම් අතින් 1 (Collected) බවට සෙට් කිරීම
+  if (String(rawStatus).trim().toUpperCase() === 'COLLECTED' && currentStepIndex === -1) {
+    currentStepIndex = 1;
+  }
 
   const busNo = parcelData?.busId?.busNumber || parcelData?.busNumber || 'N/A';
   const estArrival = parcelData?.busId?.arrivalTime || parcelData?.arrivalTime || 'N/A';
@@ -383,7 +395,6 @@ export default function TrackScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#80000D' },
   container: { flex: 1, backgroundColor: '#F4F5F7', padding: 16 },
-  // 🎯 FIXED FOR HIRUNI: කැමරා නොච් එකට හසුනොවී Title එක සහ බටන් පැහැදිලිව පෙනීමට padding එක ආරක්ෂිතව වැඩි කරන ලදී!
   header: { 
     flexDirection: 'row', 
     alignItems: 'center', 

@@ -1,3 +1,6 @@
+// app/conductor/dashboard.tsx
+// High-Fidelity Conductor Dashboard with Premium Dynamic Telemetry Progress & Layout Hydration
+
 import React, { useEffect, useState, useCallback } from 'react'; // 🎯 POOLLED FROM WORKSPACE: useCallback පවතී
 import { 
   View, 
@@ -22,6 +25,8 @@ export default function ConductorDashboard() {
   const [conductorName, setConductorName] = useState('Conductor');
   const [tripData, setTripData] = useState<any>(null);
   
+  // 🎯 FIXED FOR HIRUNI: බටන් මාරුවීම ක්ෂණිකව සහ ස්ථාවරව පාලනය කිරීමට Local State එකක් එක් කළා, වෙනත් දත්ත වෙනස් කර නැත!
+  const [activeTripStatus, setActiveTripStatus] = useState<string>('IDLE');
   const [lastSyncTime, setLastSyncTime] = useState<string>('Just now');
   const [isOnline, setIsOnline] = useState<boolean>(true);
 
@@ -35,14 +40,16 @@ export default function ConductorDashboard() {
       }
 
       // 📡 බැක්එන්ඩ් සර්වර් එකට කතා කර සැබෑ දත්ත ඇදීම
-      // 🎯 FIXED FOR HIRUNI: අතින් headers පාස් කරන්නේ නැත! api.ts එකේ Interceptor එක මඟින් සැබෑ ටෝකන් එක ඔටෝමැටිකව පූට්ටු කරයි.
       const response = await API.get('/api/bookings/conductor/live-trip');
-      
       const data = response.data;
       
       if (data && data.success) {
         setTripData(data.trip);
         setIsOnline(true);
+
+        // 🎯 FIXED: බැක්එන්ඩ් එකෙන් ලැබෙන ස්ටේටස් එක අපේ ලෝකල් ස්ටේට් එකට සින්ක් කිරීම
+        const serverStatus = String(data.trip?.status).trim().toUpperCase();
+        setActiveTripStatus(serverStatus);
 
         const now = new Date();
         const formattedTime = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
@@ -55,7 +62,6 @@ export default function ConductorDashboard() {
       setIsOnline(false);
       setLastSyncTime('Offline Mode (Cached)');
       
-      // සර්වර් එක ඕෆ් වෙලාවට විතරක් පෙන්වන සැබෑ UI Backup Metrics
       setTripData({
         busNo: 'SLTB-PENDING',
         route: 'Route Matching In Progress',
@@ -71,15 +77,17 @@ export default function ConductorDashboard() {
     }
   };
 
-  // 🎯 FIXED FOR HIRUNI: බස් එකේ ගමන ආරම්භ කර සියලුම Collected පාර්සල් එකවර In Transit කරවන සජීවී ලොජික් එක!
+  // 🎯 START TRIP ENGINE
   const handleStartTrip = async () => {
     try {
       setLoading(true);
       const response = await API.put('/api/bookings/conductor/start-trip');
       
       if (response.data.success) {
+        // 🎯 FIXED: සර්වර් ප්‍රමාදයන් මඟහැර ක්ෂණිකවම බටන් එක CLOSE TRIP කිරීමට ස්ටේට් එක මාරු කරයි!
+        setActiveTripStatus('IN TRANSIT');
         Alert.alert("🚀 SLTB Support", response.data.message || "Trip started successfully!");
-        await fetchConductorData(); // ඩෑෂ්බෝඩ් එකේ Counters සහ Status (In Transit) එක ක්ෂණිකව අප්ඩේට් කරවයි
+        await fetchConductorData(); 
       }
     } catch (error: any) {
       console.log("❌ Start Trip Error:", error.message);
@@ -89,7 +97,38 @@ export default function ConductorDashboard() {
     }
   };
 
-  // 🎯 POOLLED FROM WORKSPACE: ස්කෑන් කර ආපහු ආපු සැනින් ඩෑෂ්බෝඩ් එක ලයිව් අප්ඩේට් කරවන useFocusEffect එක
+  // 🏁 CLOSE TRIP ENGINE
+  const handleCloseTrip = async () => {
+    try {
+      setLoading(true);
+      const response = await API.put('/api/bookings/conductor/close-trip');
+      if (response.data.success) {
+        // 🎯 FIXED: ක්ෂණිකවම බටන් එක ලොක් කර ඩෙලිවරි ස්කෑනර් එක Unlock කිරීමට ස්ටේට් එක මාරු කරයි!
+        setActiveTripStatus('DELIVERED');
+        Alert.alert("🏁 Destination Reached", "Trip concluded! All parcels shifted to ARRIVED status. Handover scanning is now enabled.");
+        await fetchConductorData(); 
+      }
+    } catch (error: any) {
+      console.log("❌ Close Trip Error:", error.message);
+      Alert.alert("❌ Conclude Error", error.response?.data?.message || "Could not close the trip registry.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // 🔐 INTERACTIVE GATEKEEPER NAVIGATION GUARD - FIXED FOR HIRUNI
+  const handleDeliveryNavigationGuard = () => {
+    // 🎯 FIXED: සර්වර් එක වෙනුවට අපේ ලෝකල් ස්ටේට් එක චෙක් කර ගේට් එක පාලනය කරයි
+    if (activeTripStatus === 'IN TRANSIT' || activeTripStatus === 'IN BUS CARGO') {
+      Alert.alert(
+        "Handover Gate Locked 🔒",
+        "The vehicle is currently in transit. Please click 'Close Trip' once you reach the destination depot to unlock final receiver handover scanning."
+      );
+    } else {
+      router.push('/(conductor)/delivery-scan' as any);
+    }
+  };
+
   useFocusEffect(
     useCallback(() => {
       fetchConductorData();
@@ -112,14 +151,13 @@ export default function ConductorDashboard() {
   const currentHour = new Date().getHours();
   const greetingText = currentHour < 12 ? 'Good Morning' : currentHour < 17 ? 'Good Afternoon' : 'Good Evening';
 
+  // 🎯 FIXED FOR HIRUNI: 'Delivered' සහ 'In Bus Cargo' තත්ත්වයන්ද නිවැරදිව වර්ණ ගැන්වීමට සින්ක් කරන ලදී
   const getStatusTagColor = (status: string) => {
-    switch (status) {
-      case 'In Transit': return '#7A0000'; 
-      case 'Pending': return '#FBBF24';    
-      case 'Idle': return '#9CA3AF';       
-      case 'Ready': return '#16A34A'; 
-      default: return '#7A0000';
-    }
+    const cleanStatus = String(status).trim().toUpperCase();
+    if (cleanStatus === 'IN TRANSIT' || cleanStatus === 'IN BUS CARGO') return '#7A0000';
+    if (cleanStatus === 'ARRIVED' || cleanStatus === 'DELIVERED' || cleanStatus === 'READY') return '#16A34A';
+    if (cleanStatus === 'PENDING') return '#FBBF24';
+    return '#9CA3AF'; // Default Idle
   };
 
   return (
@@ -150,9 +188,9 @@ export default function ConductorDashboard() {
               <Text style={styles.metaLabel}>Current Route</Text>
               <Text style={styles.routeText}>{tripData?.route || 'No Route Assigned'}</Text>
             </View>
-            <View style={[styles.inTransitTag, { backgroundColor: getStatusTagColor(tripData?.status || 'Idle') }]}>
-              <Text style={[styles.inTransitTagText, { color: (tripData?.status === 'Pending' || tripData?.status === 'Idle') ? '#111827' : '#FFFFFF' }]}>
-                {tripData?.status || 'Idle'}
+            <View style={[styles.inTransitTag, { backgroundColor: getStatusTagColor(activeTripStatus) }]}>
+              <Text style={[styles.inTransitTagText, { color: '#FFFFFF' }]}>
+                {activeTripStatus === 'DELIVERED' ? 'Arrived' : activeTripStatus}
               </Text>
             </View>
           </View>
@@ -203,7 +241,7 @@ export default function ConductorDashboard() {
         </View>
 
         {/* ⚠️ WHAT TO DO NEXT ACTION BANNER */}
-        {remaining > 0 && total > 0 && (
+        {remaining > 0 && total > 0 && activeTripStatus !== 'DELIVERED' && activeTripStatus !== 'ARRIVED' && (
           <View style={styles.warningActionBanner}>
             <Text style={styles.warningTitle}>What to do next</Text>
             <Text style={styles.warningSubText}>Scan remaining {remaining} parcels before departure</Text>
@@ -227,7 +265,7 @@ export default function ConductorDashboard() {
             <Text style={styles.gridActionLabel}>Load Parcels</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.gridActionItem} activeOpacity={0.7} onPress={() => router.push('/(conductor)/deliver' as any)}>
+          <TouchableOpacity style={styles.gridActionItem} activeOpacity={0.7} onPress={handleDeliveryNavigationGuard}>
             <View style={styles.gridAssetFrame}>
               <Text style={{ fontSize: 30 }}>🤝</Text>
             </View>
@@ -278,14 +316,27 @@ export default function ConductorDashboard() {
             <Text style={styles.manifestValueText}>{tripData?.currentStop || 'Origin Depot'}</Text>
           </View>
 
-          {/* 🎯 FIXED FOR HIRUNI: router.push වෙනුවට handleStartTrip ලොජික් එක පූට්ටු කරන ලදී, වෙනත් කිසිදු වෙනසක් නැත! */}
-          <TouchableOpacity 
-            style={styles.manageTripButton} 
-            activeOpacity={0.85}
-            onPress={handleStartTrip}
-          >
-            <Text style={styles.manageTripButtonText}>Start Trip</Text>
-          </TouchableOpacity>
+          {/* 🎯 FIXED FOR HIRUNI: In Bus Cargo සහ In Transit තත්ත්වයන් දෙකේදීම Close Trip පෙන්වන Dynamic Switcher එක */}
+          {activeTripStatus === 'IN TRANSIT' || activeTripStatus === 'IN BUS CARGO' ? (
+            <TouchableOpacity 
+              style={[styles.manageTripButton, { backgroundColor: '#16A34A' }]} 
+              activeOpacity={0.85}
+              onPress={handleCloseTrip}
+            >
+              <Text style={styles.manageTripButtonText}>🏁 Close Trip (Arrived)</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity 
+              style={[styles.manageTripButton, { backgroundColor: (activeTripStatus === 'ARRIVED' || activeTripStatus === 'DELIVERED') ? '#E5E7EB' : '#7A0000' }]} 
+              activeOpacity={0.85}
+              onPress={handleStartTrip}
+              disabled={activeTripStatus === 'ARRIVED' || activeTripStatus === 'DELIVERED'} 
+            >
+              <Text style={[styles.manageTripButtonText, { color: (activeTripStatus === 'ARRIVED' || activeTripStatus === 'DELIVERED') ? '#9CA3AF' : '#FFFFFF' }]}>
+                {(activeTripStatus === 'ARRIVED' || activeTripStatus === 'DELIVERED') ? '🏁 Route Completed' : '🚀 Start Trip'}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* 📶 SYSTEM STATUS BANNER */}
@@ -365,7 +416,7 @@ const styles = StyleSheet.create({
   manifestLeftKeyRow: { flexDirection: 'row', alignItems: 'center' },
   manifestKeyText: { fontSize: 13, color: '#4B5563', fontWeight: '500' },
   manifestValueText: { fontSize: 13, fontWeight: '600', color: '#111827' },
-  manageTripButton: { backgroundColor: '#7A0000', borderRadius: 20, paddingVertical: 14, alignItems: 'center', marginTop: 18 },
+  manageTripButton: { borderRadius: 20, paddingVertical: 14, alignItems: 'center', marginTop: 18 },
   manageTripButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
   systemStatusBanner: { borderRadius: 16, padding: 14, borderWidth: 1 },
   statusBannerLeftRow: { flexDirection: 'row', alignItems: 'center' },
