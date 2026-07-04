@@ -75,9 +75,18 @@ export default function LoginScreen() {
 
       if (success && token && user) {
         // 4. Save authentication strings cleanly inside phone chip storage sets
-        // 🎯 FIXED: Profile Screen එකට ගැලපෙන්න Underscores ඉවත් කර කී එක Sync කරන ලදී.
         await AsyncStorage.setItem('userToken', token);
-        await AsyncStorage.setItem('userDetails', JSON.stringify(user));
+
+        // 🎯 FIXED FOR HIRUNI: Injects complete data structure to avoid N/A parameters inside profile node
+        const userDetails = {
+          nic: user.nic || user.id || user._id,
+          fullName: user.fullName,
+          role: user.role,
+          depot: user.depot,
+          email: user.email || email.trim().toLowerCase(),
+          contactNumber: user.contactNumber || 'N/A'
+        };
+        await AsyncStorage.setItem('userDetails', JSON.stringify(userDetails));
 
         setLoading(false);
 
@@ -94,7 +103,8 @@ export default function LoginScreen() {
           case 'counter_staff':
           case 'counter staff':
           case 'counter':
-            router.replace('/(counter)/dashboard' as any);
+            // 🎯 FIXED FOR HIRUNI: (counter) ෆෝල්ඩරයේ තියෙන්නේ index.tsx නිසා පාත් එක නිවැරදි කරන ලදී!
+            router.replace('/(counter)' as any);
             break;
           default:
             setErrorFeedback('Authorized profile role mismatch path detected.');
@@ -105,7 +115,6 @@ export default function LoginScreen() {
       }
     } catch (error: any) {
       setLoading(false);
-      // Automatically parses backend trace codes to capture user mismatches or offline connection notes
       const serverErrorMessage = error.response?.data?.message || 'Cannot establish connection to server node.';
       setErrorFeedback(serverErrorMessage);
     }
@@ -119,7 +128,7 @@ export default function LoginScreen() {
       <ImageBackground
         source={require('../../assets/images/bus-bg.jpg')}
         style={styles.background}
-        blurRadius={Platform.OS === 'ios' ? 8 : 4} // Injects premium design depth texture focus blur
+        blurRadius={Platform.OS === 'ios' ? 8 : 4}
       >
         <StatusBar style="light" translucent backgroundColor="transparent" />
         <View style={styles.overlay} />
@@ -128,10 +137,7 @@ export default function LoginScreen() {
           contentContainerStyle={styles.scrollContainer} 
           showsVerticalScrollIndicator={false}
         >
-          {/* Main Translucent Presentational Card Layer Container */}
           <View style={styles.card} >
-            
-            {/* Branding Crest Mark */}
             <Image
               source={require('../../assets/images/sltb-logo.png')}
               style={styles.logo}
@@ -140,7 +146,6 @@ export default function LoginScreen() {
 
             <Text style={styles.title}>Log In</Text>
 
-            {/* Dynamic Real-Time Network Error Display Alerts Panel */}
             {errorFeedback && (
               <View style={styles.errorAlertPanel} >
                 <Ionicons name="alert-circle" size={18} color="#DC2626" style={{ marginRight: 6 }} />
@@ -148,7 +153,6 @@ export default function LoginScreen() {
               </View>
             )}
 
-            {/* Input Form Layout Container Block: Email */}
             <View style={styles.inputFieldBlock} >
               <Text style={styles.label}>Email</Text>
               <TextInput
@@ -166,7 +170,6 @@ export default function LoginScreen() {
               />
             </View>
 
-            {/* Input Form Layout Container Block: Secure Password */}
             <View style={styles.inputFieldBlock} >
               <Text style={styles.label}>Password</Text>
               <View style={styles.passwordContainer}>
@@ -197,7 +200,6 @@ export default function LoginScreen() {
               </View>
             </View>
 
-            {/* Forgot Password Navigation Target Control Link */}
             <TouchableOpacity
               style={styles.forgotPasswordWrapper}
               onPress={() => router.push('/(auth)/forgot-password' as any)}
@@ -207,7 +209,6 @@ export default function LoginScreen() {
               </Text>
             </TouchableOpacity>
 
-            {/* Action Interaction Pillar Pill Button - 52px Standard Height Metric Match */}
             <TouchableOpacity
               style={[styles.loginButton, loading && styles.disabledButton]}
               onPress={handleLogin}
@@ -223,7 +224,6 @@ export default function LoginScreen() {
               )}
             </TouchableOpacity>
 
-            {/* Account Routing Footer Navigation Frame Row */}
             <View style={styles.registerRow}>
               <Text style={styles.registerText}>
                 Don&apos;t have an account?
@@ -245,172 +245,28 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  loadingFallback: {
-    flex: 1,
-    backgroundColor: '#8B0000',
-  },
-  scaffold: {
-    flex: 1,
-  },
-  background: {
-    flex: 1,
-    width: '100%',
-    height: '100%',
-  },
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.28)', 
-  },
-  scrollContainer: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 40,
-  },
-  card: {
-    backgroundColor: 'rgba(255, 255, 255, 0.95)', 
-    borderRadius: 36,
-    paddingHorizontal: 28,
-    paddingTop: 36,
-    paddingBottom: 32,
-    width: '100%',
-    maxWidth: 360,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.15,
-    shadowRadius: 20,
-    elevation: 8,
-  },
-  logo: {
-    width: 140,
-    height: 72,
-    marginBottom: 16,
-  },
-  title: {
-    fontFamily: 'Poppins-SemiBold',
-    fontSize: 24,
-    color: '#111111',
-    marginBottom: 24,
-    textAlign: 'center',
-  },
-  errorAlertPanel: {
-    flexDirection: 'row',
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FCA5A5',
-    borderRadius: 10,
-    padding: 10,
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  errorAlertText: {
-    fontFamily: 'Poppins-Medium',
-    fontSize: 13,
-    color: '#DC2626',
-    textAlign: 'center',
-  },
-  inputFieldBlock: {
-    width: '100%',
-    marginBottom: 18,
-  },
-  label: {
-    fontFamily: 'Poppins-Medium',
-    fontSize: 14,
-    marginBottom: 8,
-    color: '#222222',
-    alignSelf: 'flex-start',
-  },
-  input: {
-    height: Sizes.inputHeight || 52, 
-    borderWidth: 1,
-    borderColor: '#E4E4E7',
-    borderRadius: 12, 
-    paddingHorizontal: 16,
-    backgroundColor: '#F4F4F5',
-    fontFamily: 'Poppins-Regular',
-    fontSize: 14,
-    color: '#111111',
-    width: '100%',
-  },
-  passwordContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E4E4E7',
-    borderRadius: 12, 
-    paddingLeft: 16,
-    paddingRight: 6,
-    height: Sizes.inputHeight || 52, 
-    backgroundColor: '#F4F4F5',
-    width: '100%',
-  },
-  passwordInput: {
-    flex: 1,
-    fontFamily: 'Poppins-Regular',
-    fontSize: 14,
-    color: '#111111',
-    height: '100%',
-  },
-  eyeActionAnchor: {
-    width: 36,
-    height: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  forgotPasswordWrapper: {
-    alignSelf: 'flex-start',
-    marginBottom: 24,
-    marginTop: -4,
-  },
-  forgotPassword: {
-    fontFamily: 'Poppins-Medium',
-    fontSize: 13,
-    color: '#7A0000',
-    textDecorationLine: 'underline',
-  },
-  loginButton: {
-    backgroundColor: '#7A0000', 
-    height: Sizes.buttonHeight || 52,
-    borderRadius: 26, 
-    justifyContent: 'center',
-    alignItems: 'center',
-    width: '100%',
-    marginBottom: 20,
-    shadowColor: '#7A0000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  disabledButton: {
-    opacity: 0.6,
-  },
-  loginButtonText: {
-    fontFamily: 'Poppins-SemiBold',
-    color: Colors.white,
-    fontSize: 16,
-    letterSpacing: 0.3,
-  },
-  registerRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  registerText: {
-    fontFamily: 'Poppins-Regular',
-    fontSize: 13,
-    color: '#555555',
-  },
-  registerLink: {
-    fontFamily: 'Poppins-SemiBold',
-    fontSize: 13,
-    color: '#7A0000',
-    marginLeft: 5,
-    textDecorationLine: 'underline',
-  },
+  loadingFallback: { flex: 1, backgroundColor: '#8B0000' },
+  scaffold: { flex: 1 },
+  background: { flex: 1, width: '100%', height: '100%' },
+  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0, 0, 0, 0.28)' },
+  scrollContainer: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 40 },
+  card: { backgroundColor: 'rgba(255, 255, 255, 0.95)', borderRadius: 36, paddingHorizontal: 28, paddingTop: 36, paddingBottom: 32, width: '100%', maxWidth: 360, alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 8 },
+  logo: { width: 140, height: 72, marginBottom: 16 },
+  title: { fontFamily: 'Poppins-SemiBold', fontSize: 24, color: '#111111', marginBottom: 24, textAlign: 'center' },
+  errorAlertPanel: { flexDirection: 'row', backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5', borderRadius: 10, padding: 10, width: '100%', alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
+  errorAlertText: { fontFamily: 'Poppins-Medium', fontSize: 13, color: '#DC2626', textAlign: 'center' },
+  inputFieldBlock: { width: '100%', marginBottom: 18 },
+  label: { fontFamily: 'Poppins-Medium', fontSize: 14, marginBottom: 8, color: '#222222', alignSelf: 'flex-start' },
+  input: { height: Sizes.inputHeight || 52, borderWidth: 1, borderColor: '#E4E4E7', borderRadius: 12, paddingHorizontal: 16, backgroundColor: '#F4F4F5', fontFamily: 'Poppins-Regular', fontSize: 14, color: '#111111', width: '100%' },
+  passwordContainer: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#E4E4E7', borderRadius: 12, paddingLeft: 16, paddingRight: 6, height: Sizes.inputHeight || 52, backgroundColor: '#F4F4F5', width: '100%' },
+  passwordInput: { flex: 1, fontFamily: 'Poppins-Regular', fontSize: 14, color: '#111111', height: '100%' },
+  eyeActionAnchor: { width: 36, height: '100%', justifyContent: 'center', alignItems: 'center' },
+  forgotPasswordWrapper: { alignSelf: 'flex-start', marginBottom: 24, marginTop: -4 },
+  forgotPassword: { fontFamily: 'Poppins-Medium', fontSize: 13, color: '#7A0000', textDecorationLine: 'underline' },
+  loginButton: { backgroundColor: '#7A0000', height: Sizes.buttonHeight || 52, borderRadius: 26, justifyContent: 'center', alignItems: 'center', width: '100%', marginBottom: 20, shadowColor: '#7A0000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.25, shadowRadius: 8, elevation: 4 },
+  disabledButton: { opacity: 0.6 },
+  loginButtonText: { fontFamily: 'Poppins-SemiBold', color: Colors.white, fontSize: 16, letterSpacing: 0.3 },
+  registerRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 4 },
+  registerText: { fontFamily: 'Poppins-Regular', fontSize: 13, color: '#555555' },
+  registerLink: { fontFamily: 'Poppins-SemiBold', fontSize: 13, color: '#7A0000', marginLeft: 5, textDecorationLine: 'underline' },
 });

@@ -6,6 +6,11 @@ import React from 'react';
 import { Platform } from 'react-native';
 import { Ionicons, FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
 
+// 🎯 FIXED FOR HIRUNI: ටැබ්ස් වල පිළිවෙළ මාරු වීම වැළැක්වීමට මුලින්ම ප්‍රධාන පිටුව නිශ්චය කිරීම
+export const unstable_settings = {
+  initialRouteName: 'dashboard',
+};
+
 export default function ConductorLayout() {
   return (
     <Tabs
@@ -39,7 +44,7 @@ export default function ConductorLayout() {
         }}
       />
 
-      {/* 📦 2. All Parcels පිටුව (🎯 FIXED FOR HIRUNI: Account එකට කලින් පෙනෙන විදිහට ස්ථානගත කළා) */}
+      {/* 📦 2. All Parcels පිටුව */}
       <Tabs.Screen
         name="all-parcels"
         options={{
@@ -50,7 +55,18 @@ export default function ConductorLayout() {
         }}
       />
 
-      {/* 👤 3. Account/Profile පිටුව (🎯 FIXED FOR HIRUNI: Parcels වලට පසුව පෙනෙන විදිහට ස්ථානගත කළා) */}
+      {/* 🗺️ 3. Assigned Routes පිටුව (🎯 FIXED: දැන් හංගලා තිබුණු Routes පිටුව හරියටම මැදින් මතු කළා!) */}
+      <Tabs.Screen
+        name="routes"
+        options={{
+          title: 'Routes',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? "map" : "map-outline"} size={24} color={color} />
+          ),
+        }}
+      />
+
+      {/* 👤 4. Account/Profile පිටුව */}
       <Tabs.Screen
         name="profile"
         options={{
@@ -61,7 +77,12 @@ export default function ConductorLayout() {
         }}
       />
 
-      {/* 🚨 4. LOAD PARCELS (HIDDEN STACK SCREEN) */}
+      {/* =============================================================================
+          🛑 HIDDEN REGISTERED MATRIX STACKS (යට Nav Bar එකේ බොත්තම් නොපෙනෙන පිටු)
+          🎯 FIXED: මෙම පිටු හංගා තිබුණද, ඇප් එක ඇතුළෙන් Push/Redirect කරද්දී ක්‍රෑෂ් නොවේ!
+          ============================================================================= */}
+
+      {/* 🚨 A. LOAD PARCELS (Hidden Stack) */}
       <Tabs.Screen
         name="load" 
         options={{
@@ -70,7 +91,7 @@ export default function ConductorLayout() {
         }}
       />
 
-      {/* 🤝 5. DELIVERY SCAN (HIDDEN STACK SCREEN) */}
+      {/* 🤝 B. DELIVERY SCAN (Hidden Stack) */}
       <Tabs.Screen
         name="delivery-scan" 
         options={{
@@ -79,14 +100,12 @@ export default function ConductorLayout() {
         }}
       />
 
-      {/* 🔍 6. QR Scanner පිටුව */}
+      {/* 🔍 C. QR Scanner පිටුව (Hidden Stack - 🎯 FIXED: දැන් ක්‍රෑෂ් නොවී ඩෑෂ්බෝඩ් එකෙන් ඕපන් වේ!) */}
       <Tabs.Screen
         name="scanner"
         options={{
-          title: 'Scan',
-          tabBarIcon: ({ color, focused }) => (
-            <MaterialCommunityIcons name={focused ? "qrcode-scan" : "barcode-scan"} size={24} color={color} />
-          ),
+          href: null,
+          tabBarStyle: { display: 'none' },
         }}
       />
     </Tabs>

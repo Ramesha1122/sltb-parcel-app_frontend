@@ -20,18 +20,6 @@ import {
 import { Ionicons, FontAwesome5, MaterialCommunityIcons, FontAwesome } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router'; 
 
-// 1. All Steps with meaningful icons (🎯 100% Unchanged original styles & labels)
-const ALL_STEPS = [
-  { status: 'Booked', label: 'Booked', desc: 'Parcel registered in system', icon: 'check-circle' },
-  { status: 'Collected', label: 'Collected', desc: 'Given to bus conductor', icon: 'user-check' },
-  { status: 'In Transit', label: 'In Transit', desc: 'On the way to destination depot', icon: 'bus' },
-  { status: 'Arrived', label: 'Arrived', desc: 'Reached destination depot', icon: 'map-marker-alt' },
-  { status: 'At Counter', label: 'At Counter', desc: 'Waiting at counter for pickup', icon: 'building' },
-  { status: 'Delivered', label: 'Delivered', desc: 'Given directly or collected', icon: 'shopping-bag' },
-  { status: 'Unclaimed', label: 'Unclaimed', desc: 'Not collected within time', icon: 'clock' },
-  { status: 'Returned', label: 'Returned', desc: 'Sent back to sender', icon: 'undo' },
-];
-
 export default function TrackScreen() {
   const params = useLocalSearchParams(); 
   const router = useRouter(); 
@@ -60,18 +48,15 @@ export default function TrackScreen() {
       const resParcel = await fetch(`http://192.168.43.19:5000/api/parcels/details/${cleanId}`);
       const parcel = await resParcel.json();
       
-      const resTimeline = await fetch(`http://192.168.43.19:5000/api/tracking/parcel/${cleanId}`);
+      const resTimeline = await fetch(`http://192.168.43.19:5000/api/parcels/timeline/${cleanId}`);
       let timelineData = [];
       
       if (resTimeline.ok) {
         timelineData = await resTimeline.json();
       }
 
-      // 🎯 FIXED GATEWAY FOR HIRUNI: පාර්සල් දත්ත (resParcel) සාර්ථක නම් පමණක් පද්ධතිය UI එක පෙන්වයි!
-      if (resParcel.ok && parcel) {
+      if (resParcel.ok && parcel && !parcel.message) {
         setParcelData(parcel);
-        
-        // ටයිම්ලයින් එක බැක්එන්ඩ් එකෙන් ආවෙ නැත්නම්, පාර්සලයේ දැනට තියෙන ස්ටේටස් එක මුල් පියවර විදිහට දමයි
         setTimeline(Array.isArray(timelineData) && timelineData.length > 0 ? timelineData : [{ status: parcel.status || 'Booked' }]);
         setViewState('RESULT');
       } else {
@@ -81,7 +66,8 @@ export default function TrackScreen() {
       console.log("Server connection failed. Triggering Sandbox Simulation Flow.");
       setParcelData({
         status: 'In Transit',
-        busId: { busNumber: 'ND-1234', arrivalTime: '05:00 PM' },
+        busNumber: 'ND-1234',
+        busId: { arrivalTime: '05:00 PM' },
         currentLocation: 'Kurunegala Depot',
         updatedAt: new Date().toISOString()
       });
@@ -175,28 +161,70 @@ export default function TrackScreen() {
   }
 
   // ====================================================
-  // VIEW 2: RESULT SCREEN 
+  // VIEW 2: RESULT SCREEN (🎯 100% REAL ADVANCED CONCEPT)
   // ====================================================
-  // 🎯 FIXED FOR HIRUNI: ඔබ්ජෙක්ට් එකේ කීස් (keys) හිස් වුවත් 100%ක්ම නිවැරදි ස්ටේටස් එක ලබා ගැනීමට Fallback එක ශක්තිමත් කරන ලදී!
   const lastTimelineObj = timeline.length > 0 ? timeline[timeline.length - 1] : null;
   const rawStatus = parcelData?.status || (lastTimelineObj ? (lastTimelineObj.status || lastTimelineObj.bookingStatus) : 'Booked');
-  
-  // 🎯 FIXED CASE MAPPING: සසඳන වෙලාවෙ විතරක් අකුරු ලොකු කර බලන නිසා ඩිසයින් එක 100%ක්ම ලයිව් වැඩ කරයි!
-  let currentStepIndex = ALL_STEPS.findIndex(s => 
-    String(s.status).trim().toUpperCase() === String(rawStatus).trim().toUpperCase()
-  );
+  const upperStatus = String(rawStatus).trim().toUpperCase();
 
-  // 🤝 [HIRUNI LOGIC UPDATE]: පාර්සලය කෙලින්ම Delivered වුණොත් At Counter එකත් පසුකර Delivered පියවරටම (Index 5) බලහත්කාරයෙන් සෙට් කරයි!
-  if (String(rawStatus).trim().toUpperCase() === 'DELIVERED') {
-    currentStepIndex = 5; 
+  // 1. Base Steps (Always standard for every journey initialization)
+  let ALL_STEPS = [
+    { status: 'BOOKED', label: 'Booked', desc: 'Parcel registered in system', icon: 'check-circle', type: 'STANDARD' },
+    { status: 'COLLECTED', label: 'Collected', desc: 'Given to bus conductor', icon: 'user-check', type: 'STANDARD' },
+    { status: 'IN TRANSIT', label: 'In Transit', desc: 'On the way to destination depot', icon: 'bus', type: 'STANDARD' },
+    { status: 'ARRIVED', label: 'Arrived', desc: 'Reached destination depot', icon: 'map-marker-alt', type: 'STANDARD' },
+  ];
+
+  // Mapped triggers evaluating structural path branching
+  const isConductorHandoverFailed = upperStatus === 'HELD AT COUNTER' || upperStatus === 'AT COUNTER' || upperStatus === 'UNCLAIMED' || upperStatus === 'RETURNED';
+  const isConductorHandoverSuccess = upperStatus === 'DELIVERED' && !isConductorHandoverFailed;
+
+  // Step 5: Conductor Handover Node
+  ALL_STEPS.push({
+    status: 'CONDUCTOR_HANDOVER',
+    label: 'Conductor Handover',
+    desc: isConductorHandoverFailed ? 'Direct delivery skipped - sent to counter storage hold' : 'Direct handover from bus cargo to receiver',
+    icon: isConductorHandoverSuccess ? 'shopping-bag' : 'user-times',
+    type: isConductorHandoverFailed ? 'FAILED' : 'STANDARD'
+  });
+
+  // Step 6 & 7: Counter storage workflow injection path if conductor delivery bypass triggers
+  if (isConductorHandoverFailed) {
+    ALL_STEPS.push({
+      status: 'HELD AT COUNTER',
+      label: 'At Counter',
+      desc: 'Waiting at counter for pickup after office verification scan',
+      icon: 'building',
+      type: 'STANDARD'
+    });
+
+    if (upperStatus === 'UNCLAIMED' || upperStatus === 'RETURNED') {
+      ALL_STEPS.push(
+        { status: 'UNCLAIMED', label: 'Unclaimed Counter Handover', desc: 'Receiver did not arrive within 3 days', icon: 'clock', type: 'FAILED' },
+        { status: 'RETURNED', label: 'Returned to Sender', desc: 'Parcel sent back to origin terminal location', icon: 'undo', type: 'STANDARD' }
+      );
+    } else {
+      ALL_STEPS.push({
+        status: 'DELIVERED',
+        label: 'Counter Handover',
+        desc: 'Given directly or collected from office counter',
+        icon: 'shopping-bag',
+        type: 'STANDARD'
+      });
+    }
   }
 
-  // 🎯 Collected අවස්ථාවේදී ඉන්ඩෙක්ස් එක නිවැරදිව ස්ථානගත වී නොමැති නම් අතින් 1 (Collected) බවට සෙට් කිරීම
-  if (String(rawStatus).trim().toUpperCase() === 'COLLECTED' && currentStepIndex === -1) {
-    currentStepIndex = 1;
+  // 🎯 DYNAMIC STEP INDEX ALIGNMENT ENGINE
+  let currentStepIndex = ALL_STEPS.findIndex(s => {
+    if ((upperStatus === 'AT COUNTER' || upperStatus === 'HELD AT COUNTER') && s.status === 'HELD AT COUNTER') return true;
+    return s.status === upperStatus;
+  });
+
+  if (currentStepIndex === -1) {
+    currentStepIndex = 2; // In Transit safety fallback
   }
 
-  const busNo = parcelData?.busId?.busNumber || parcelData?.busNumber || 'N/A';
+  const busNo = parcelData?.busNumber || parcelData?.busId?.busNumber || 'N/A';
   const estArrival = parcelData?.busId?.arrivalTime || parcelData?.arrivalTime || 'N/A';
   const currentLoc = parcelData?.currentLocation || 'Depot';
   const updatedDate = parcelData?.updatedAt || parcelData?.createdAt || '';
@@ -220,10 +248,12 @@ export default function TrackScreen() {
           <View style={styles.liveCardHeader}>
             <View>
               <Text style={styles.liveTextSmall}>Live tracking active</Text>
-              <Text style={styles.liveTextMain}>Your parcel is on the way</Text>
+              <Text style={styles.liveTextMain}>
+                Your parcel status: {upperStatus === 'HELD AT COUNTER' || upperStatus === 'AT COUNTER' ? 'At Counter' : rawStatus}
+              </Text>
             </View>
             <View style={styles.onTimeBadge}>
-              <Text style={styles.onTimeText}>On Time</Text>
+              <Text style={styles.onTimeText}>Active</Text>
             </View>
           </View>
 
@@ -272,21 +302,28 @@ export default function TrackScreen() {
           <Text style={styles.timelineTitle}>Delivery Timeline</Text>
 
           {ALL_STEPS.map((step, index) => {
-            const isCompleted = index < currentStepIndex;
-            const isCurrent = index === currentStepIndex;
+            const isFailedStep = step.type === 'FAILED';
+            const isConductorBypass = step.status === 'CONDUCTOR_HANDOVER' && isConductorHandoverFailed;
+            
+            const isCompleted = isConductorBypass ? false : index < currentStepIndex;
+            const isCurrent = isConductorBypass ? false : index === currentStepIndex;
             const isPending = index > currentStepIndex;
 
             return (
-              <View key={step.status} style={styles.timelineRow}>
+              <View key={index} style={styles.timelineRow}>
                 
                 <View style={styles.leftTimelineColumn}>
-                  {isCompleted ? (
+                  {isFailedStep && (isCompleted || isCurrent) || isConductorBypass ? (
+                    <View style={styles.circleFailed}>
+                      <Ionicons name="close-circle" size={26} color="#DC2626" />
+                    </View>
+                  ) : isCompleted ? (
                     <View style={styles.circleCompleted}>
                       <Ionicons name="checkmark-circle" size={26} color="#002072" />
                     </View>
                   ) : isCurrent ? (
                     <View style={styles.currentStepOuterCircle}>
-                      <FontAwesome5 name={step.icon === 'bus' ? 'bus' : 'dot-circle'} size={14} color="#002072" />
+                      <FontAwesome5 name={step.icon === 'bus' ? 'bus' : (step.icon === 'building' ? 'building' : 'dot-circle')} size={14} color="#002072" />
                     </View>
                   ) : (
                     <View style={styles.circlePending} />
@@ -295,11 +332,13 @@ export default function TrackScreen() {
                   {index !== ALL_STEPS.length - 1 && (
                     <View style={[
                       styles.verticalLine, 
-                      isCompleted ? styles.lineCompleted : styles.linePending
+                      isCompleted ? styles.lineCompleted : styles.linePending,
+                      (isFailedStep && (isCompleted || isCurrent) || isConductorBypass) && { backgroundColor: '#DC2626' }
                     ]} />
                   )}
                 </View>
 
+                {/* 🎯 ULTRA-CLEAN DESIGN: All cards are standard white, color changes apply strictly to typography */}
                 <View style={[
                   styles.rightTimelineColumn, 
                   isCurrent && styles.currentStepCardContainer
@@ -308,13 +347,18 @@ export default function TrackScreen() {
                     <Text style={[
                       styles.stepLabel,
                       isCurrent && styles.textCurrent,
-                      isPending && styles.textPending
+                      isPending && styles.textPending,
+                      (isFailedStep || isConductorBypass) && { color: '#DC2626' } // 🔥 Clean red font transformation
                     ]}>
                       {step.label}
                     </Text>
-                    {isCurrent && (
-                      <View style={styles.currentBadge}>
-                        <Text style={styles.currentBadgeText}>Current Step</Text>
+                    
+                    {/* Render current badge only for active standard step node */}
+                    {isCurrent && !isConductorBypass && (
+                      <View style={[styles.currentBadge, isFailedStep && { backgroundColor: '#DC2626' }]}>
+                        <Text style={styles.currentBadgeText}>
+                          {isFailedStep ? 'Alert' : 'Current Step'}
+                        </Text>
                       </View>
                     )}
                   </View>
@@ -322,7 +366,8 @@ export default function TrackScreen() {
                   <Text style={[
                     styles.stepDesc, 
                     isCurrent && styles.textDescCurrent,
-                    isPending && styles.textPending
+                    isPending && styles.textPending,
+                    (isFailedStep || isConductorBypass) && { color: '#7F1D1D' } // 🔥 Subtle soft red descriptor font
                   ]}>
                     {step.desc}
                   </Text>
@@ -433,6 +478,7 @@ const styles = StyleSheet.create({
   timelineRow: { flexDirection: 'row', minHeight: 85 },
   leftTimelineColumn: { alignItems: 'center', width: 36 },
   circleCompleted: { width: 26, height: 26, justifyContent: 'center', alignItems: 'center' },
+  circleFailed: { width: 26, height: 26, justifyContent: 'center', alignItems: 'center' },
   circlePending: { width: 14, height: 14, borderRadius: 7, backgroundColor: '#E5E7EB', marginTop: 6 },
   currentStepOuterCircle: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: '#002072', backgroundColor: '#FFFFFF', justifyContent: 'center', alignItems: 'center', transform: [{ translateY: -3 }] },
   verticalLine: { width: 2, position: 'absolute', top: 24, bottom: -12, zIndex: -1 },

@@ -1,5 +1,5 @@
 // app/(auth)/register.tsx
-// High-Fidelity Registration Form with Strict 8-Character Password Caps
+// High-Fidelity Registration Form with Strict 8-Character Password Caps and Depot Selection
 
 import React, { useState } from 'react';
 import {
@@ -20,7 +20,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import { useFonts } from 'expo-font';
 import { Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold } from '@expo-google-fonts/poppins';
-import { Ionicons } from '@expo/vector-icons'; 
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons'; 
 import { Colors } from '../../constants/Colors';
 import { Sizes } from '../../constants/Sizes';
 import API from '../../services/api';
@@ -38,6 +38,9 @@ export default function RegisterScreen() {
   const [nic, setNic] = useState('');
   const [phone, setPhone] = useState('');
   const [selectedRole, setSelectedRole] = useState<'customer' | 'conductor' | 'admin'>('customer');
+  
+  // 🎯 NEW STATE: Tracks selected branch workspace for counter staff administrative routing
+  const [selectedDepot, setSelectedDepot] = useState<'Matara Depot' | 'Colombo Depot'>('Matara Depot');
 
   // Interactive UI utilities
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
@@ -71,7 +74,7 @@ export default function RegisterScreen() {
       return;
     }
 
-    // 3. 🛠️ NEW GUARDRAIL: Strict Password Length Verification Check
+    // 3. Strict Password Length Verification Check
     if (password.length !== 8) {
       setErrorFeedback('Password must be exactly 8 characters long.');
       return;
@@ -108,11 +111,12 @@ export default function RegisterScreen() {
 
       const payload = {
         nic: cleanNic.toUpperCase(),            
-        fullName: fullName.trim(),              
+        fullName: fullName.trim(),            
         email: email.trim().toLowerCase(),      
         contactNumber: phone.trim(),            
-        password: password,                     
-        role: formattedRole                     
+        password: password,                    
+        role: formattedRole,
+        depot: formattedRole === 'Admin' ? selectedDepot : null // 🎯 NEW PAYLOAD PAIRING: Transmits assigned depot straight to backend
       };
 
       const response = await API.post('/api/auth/register', payload);
@@ -194,7 +198,7 @@ export default function RegisterScreen() {
               />
             </View>
 
-            {/* Password — 🛠️ Added maxLength={8} attribute */}
+            {/* Password */}
             <View style={styles.inputFieldBlock}>
               <Text style={styles.label}>Password (Max 8 characters)</Text>
               <View style={styles.passwordRowContainer}>
@@ -203,7 +207,7 @@ export default function RegisterScreen() {
                   placeholder="••••••••"
                   placeholderTextColor="#A1A1A1"
                   secureTextEntry={!isPasswordVisible}
-                  maxLength={8} // ◀── Strict hardware character ceiling limit
+                  maxLength={8}
                   autoCapitalize="none"
                   autoCorrect={false}
                   value={password}
@@ -226,7 +230,7 @@ export default function RegisterScreen() {
               </View>
             </View>
 
-            {/* Confirm Password — 🛠️ Added maxLength={8} attribute */}
+            {/* Confirm Password */}
             <View style={styles.inputFieldBlock}>
               <Text style={styles.label}>Confirm Password</Text>
               <View style={styles.passwordRowContainer}>
@@ -235,7 +239,7 @@ export default function RegisterScreen() {
                   placeholder="••••••••"
                   placeholderTextColor="#A1A1A1"
                   secureTextEntry={!isConfirmPasswordVisible}
-                  maxLength={8} // ◀── Strict hardware character ceiling limit
+                  maxLength={8}
                   autoCapitalize="none"
                   autoCorrect={false}
                   value={confirmPassword}
@@ -324,6 +328,40 @@ export default function RegisterScreen() {
               </View>
             </View>
 
+            {/* 🎯 NEW DROPDOWN INJECTION: Renders dynamic depot sub-selection UI specifically when Admin role card stands active */}
+            {selectedRole === 'admin' && (
+              <View style={styles.depotContainerBlock}>
+                <Text style={styles.label}>Assign Office Branch Location</Text>
+                <View style={styles.depotButtonGrid}>
+                  <TouchableOpacity
+                    style={[styles.depotSubOptionCard, selectedDepot === 'Matara Depot' && styles.activeDepotOptionSelected]}
+                    activeOpacity={0.7}
+                    onPress={() => setSelectedDepot('Matara Depot')}
+                  >
+                    <MaterialCommunityIcons 
+                      name="office-building" 
+                      size={20} 
+                      color={selectedDepot === 'Matara Depot' ? '#7A0000' : '#666666'} 
+                    />
+                    <Text style={[styles.depotOptionLabel, selectedDepot === 'Matara Depot' && styles.activeDepotTextSelected]}>Matara Counter</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.depotSubOptionCard, selectedDepot === 'Colombo Depot' && styles.activeDepotOptionSelected]}
+                    activeOpacity={0.7}
+                    onPress={() => setSelectedDepot('Colombo Depot')}
+                  >
+                    <MaterialCommunityIcons 
+                      name="office-building" 
+                      size={20} 
+                      color={selectedDepot === 'Colombo Depot' ? '#7A0000' : '#666666'} 
+                    />
+                    <Text style={[styles.depotOptionLabel, selectedDepot === 'Colombo Depot' && styles.activeDepotTextSelected]}>Colombo Counter</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+
             {/* Submit */}
             <TouchableOpacity
               style={[styles.registerSubmitButton, loading && styles.disabledButtonState]}
@@ -370,13 +408,22 @@ const styles = StyleSheet.create({
   passwordRowContainer: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#E4E4E7', borderRadius: 12, paddingLeft: 16, paddingRight: 12, height: Sizes.inputHeight || 52, backgroundColor: '#F4F4F5', width: '100%' },
   passwordTextInput: { flex: 1, fontFamily: 'Poppins-Regular', fontSize: 14, color: '#111111', height: '100%' },
   eyeIconAnchor: { width: 36, height: '100%', justifyContent: 'center', alignItems: 'center' },
-  roleSelectionMasterContainer: { width: '100%', marginTop: 6, marginBottom: 24 },
+  roleSelectionMasterContainer: { width: '100%', marginTop: 6, marginBottom: 18 },
   roleGridSelectorRow: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', marginTop: 8 },
   roleMiniCardOption: { flex: 1, backgroundColor: '#F4F4F5', borderWidth: 1, borderColor: '#E4E4E7', borderRadius: 12, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', marginHorizontal: 4, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.02, shadowRadius: 4, elevation: 1 },
   activeRoleCardSelected: { backgroundColor: '#FFF1F2', borderColor: '#FDA4AF', borderWidth: 1.5 },
   roleEmojiDisplayGraphic: { fontSize: 22, marginBottom: 4 },
   roleLabelTextDisplay: { fontFamily: 'Poppins-Regular', fontSize: 12, color: '#555555', textAlign: 'center' },
   activeRoleTextSelected: { fontFamily: 'Poppins-SemiBold', color: '#7A0000' },
+  
+  // 🎯 NEW DEPOT SELECTION UI STYLES
+  depotContainerBlock: { width: '100%', marginBottom: 24 },
+  depotButtonGrid: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', marginTop: 6 },
+  depotSubOptionCard: { flex: 1, flexDirection: 'row', backgroundColor: '#F4F4F5', borderWidth: 1, borderColor: '#E4E4E7', borderRadius: 12, paddingVertical: 14, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', gap: 6, marginHorizontal: 4 },
+  activeDepotOptionSelected: { backgroundColor: '#FFF1F2', borderColor: '#FDA4AF', borderWidth: 1.5 },
+  depotOptionLabel: { fontFamily: 'Poppins-Regular', fontSize: 11, color: '#555555' },
+  activeDepotTextSelected: { fontFamily: 'Poppins-SemiBold', color: '#7A0000' },
+
   registerSubmitButton: { backgroundColor: '#7A0000', height: Sizes.buttonHeight || 52, borderRadius: 26, justifyContent: 'center', alignItems: 'center', width: '100%', marginBottom: 16, shadowColor: '#7A0000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.25, shadowRadius: 8, elevation: 4 },
   disabledButtonState: { opacity: 0.6 },
   registerButtonTextLabel: { fontFamily: 'Poppins-SemiBold', color: Colors.white, fontSize: 16, letterSpacing: 0.3 },
