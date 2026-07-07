@@ -1,11 +1,15 @@
 // app/(counter)/_layout.tsx
 // Core Navigation Layout Configuring Bottom Tabs for the Counter Workspace
+// 🎯 FIXED FOR HIRUNI: Resolved TypeScript Type Incompatibility for Custom Tab Buttons
 
-import { Tabs } from 'expo-router';
+import { Tabs, useRouter } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { TouchableOpacity } from 'react-native';
 import React from 'react';
 
 export default function CounterLayout() {
+  const router = useRouter();
+
   return (
     <Tabs
       screenOptions={{
@@ -37,24 +41,46 @@ export default function CounterLayout() {
         }}
       />
 
-      {/* 📦 ALL PARCELS REGISTRY TAB */}
+      {/* 📦 ALL PARCELS REGISTRY TAB (🎯 LINKED TO COLLECTED PARCELS) */}
       <Tabs.Screen
         name="parcels"
         options={{
           title: 'Parcels',
-          tabBarIcon: ({ color, focused }) => (
-            <MaterialCommunityIcons name={focused ? 'dolly' : 'dolly'} size={22} color={color} />
+          tabBarIcon: ({ color }) => (
+            <MaterialCommunityIcons name="dolly" size={22} color={color} />
+          ),
+          // 🔥 FIXED: Wont crash TypeScript. Safely destructures styles and accessibility nodes.
+          tabBarButton: ({ children, style, accessibilityState }) => (
+            <TouchableOpacity
+              style={style}
+              accessibilityState={accessibilityState}
+              activeOpacity={0.7}
+              onPress={() => router.push({ pathname: '/(counter)/unclaimed', params: { initialTab: 'COLLECTED' } })}
+            >
+              {children}
+            </TouchableOpacity>
           ),
         }}
       />
 
-      {/* 🔄 RETURN FREIGHT MANAGEMENT TAB */}
+      {/* 🔄 RETURN FREIGHT MANAGEMENT TAB (🎯 LINKED TO RETURN PARCELS) */}
       <Tabs.Screen
         name="return"
         options={{
           title: 'Returns',
-          tabBarIcon: ({ color, focused }) => (
-            <MaterialCommunityIcons name={focused ? 'keyboard-return' : 'keyboard-return'} size={22} color={color} />
+          tabBarIcon: ({ color }) => (
+            <MaterialCommunityIcons name="keyboard-return" size={22} color={color} />
+          ),
+          // 🔥 FIXED: Wont crash TypeScript. Safely destructures styles and accessibility nodes.
+          tabBarButton: ({ children, style, accessibilityState }) => (
+            <TouchableOpacity
+              style={style}
+              accessibilityState={accessibilityState}
+              activeOpacity={0.7}
+              onPress={() => router.push({ pathname: '/(counter)/unclaimed', params: { initialTab: 'RETURN' } })}
+            >
+              {children}
+            </TouchableOpacity>
           ),
         }}
       />
@@ -73,6 +99,8 @@ export default function CounterLayout() {
       {/* 🛠️ HIDES INTENDED WORKSPACE SCREENS FROM BOTTOM NAV */}
       <Tabs.Screen name="deliver" options={{ href: null }} />
       <Tabs.Screen name="intake" options={{ href: null }} />
+      <Tabs.Screen name="unclaimed" options={{ href: null }} />
+      <Tabs.Screen name="assignBus" options={{ href: null }} />
     </Tabs>
   );
 }

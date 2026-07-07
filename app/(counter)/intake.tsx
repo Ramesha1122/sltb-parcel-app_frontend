@@ -15,7 +15,7 @@ import {
   Alert
 } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 
@@ -28,7 +28,16 @@ export default function ParcelIntakeScreen() {
   
   const [manualId, setManualId] = useState('');
   const [loading, setLoading] = useState(false);
-  const [scannedData, setScannedData] = useState<{ id: string; status: string; location: string } | null>(null);
+  
+  // 🎯 FIXED FOR HIRUNI: Extended interface properties to track database original status and routes dynamically
+  const [scannedData, setScannedData] = useState<{ 
+    id: string; 
+    status: string; 
+    location: string;
+    originalStatus?: string;
+    routeDisplay?: string;
+  } | null>(null);
+  
   const [currentDepot, setCurrentDepot] = useState('Matara Depot');
   const [scannerActive, setScannerActive] = useState(true);
 
@@ -88,7 +97,6 @@ export default function ParcelIntakeScreen() {
     setLoading(true);
     setScannerActive(false);
 
-    // 🎯 HIGH-FIDELITY QR JSON PARSING REFACTOR
     // Extracts clean parcel reference key string from multi-nested serialization objects explicitly
     let finalParcelId = targetId.trim().toUpperCase();
     try {
@@ -97,20 +105,17 @@ export default function ParcelIntakeScreen() {
         finalParcelId = (parsedJson.id || parsedJson.parcelId || targetId).trim().toUpperCase();
       }
     } catch (e) {
-      // RegEx fallback capturing system identifier sequences cleanly if parsing catches errors
       const match = targetId.match(/(PAR|BKG)\d+/i);
       if (match) finalParcelId = match[0].toUpperCase();
     }
     
     try {
-      // 🎯 FIXED AUTHENTICATION BRIDGE FOR HIRUNI:
-      // Fetches userToken to satisfy the protect middleware added to the scan-receive route.
       const token = await AsyncStorage.getItem('userToken');
 
       const response = await fetch('http://192.168.43.19:5000/api/parcels/scan-receive', {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${token}`, // 🔥 Mandatory token injection
+          'Authorization': `Bearer ${token}`, 
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
@@ -121,12 +126,16 @@ export default function ParcelIntakeScreen() {
 
       const data = await response.json();
       
-      // Assesses operational data integrity boundaries matching unified schema mapping criteria
       if (response.ok && data.success) {
+        // 🎯 FIXED FOR HIRUNI: Captures whether the backend parcel processing indicates a return pipeline context
+        const isReturn = data.parcel.status === 'Returning To Sender' || data.parcel.originalStatus === 'Returning To Sender';
+        
         setScannedData({
           id: data.parcel.id || finalParcelId,
-          status: 'Ready for Pickup', // UX Mapped Status string
-          location: data.parcel.location || currentDepot
+          status: isReturn ? 'Returned to Counter (Flagged for Sender)' : 'Ready for Pickup', 
+          location: data.parcel.location || currentDepot,
+          originalStatus: data.parcel.status || '', // Stores backend database flag explicitly
+          routeDisplay: data.parcel.routeDisplay || ''
         });
         setScannedCount(prev => prev + 1);
         setTotalCount(prev => Math.max(prev, scannedCount + 1));
@@ -202,8 +211,14 @@ export default function ParcelIntakeScreen() {
             </CameraView>
           ) : (
             <View style={[StyleSheet.absoluteFillObject, styles.scannerPlaceholder]}>
-              <Ionicons name="checkmark-circle-outline" size={44} color="#4EA832" />
-              <Text style={{ color: '#047857', marginTop: 8, fontSize: 13, fontWeight: '600' }}>Parcel Scanned</Text>
+              <Ionicons 
+                name={scannedData?.originalStatus === 'Returning To Sender' ? "alert-circle-outline" : "checkmark-circle-outline"} 
+                size={44} 
+                color={scannedData?.originalStatus === 'Returning To Sender' ? "#D32F2F" : "#4EA832"} 
+              />
+              <Text style={{ color: scannedData?.originalStatus === 'Returning To Sender' ? "#D32F2F" : "#047857", marginTop: 8, fontSize: 13, fontWeight: '600' }}>
+                {scannedData?.originalStatus === 'Returning To Sender' ? "Return Flow Detected" : "Parcel Scanned"}
+              </Text>
             </View>
           )}
         </View>
@@ -211,29 +226,58 @@ export default function ParcelIntakeScreen() {
         <Text style={styles.scanInstruction}>Scan Parcel QR Code</Text>
         <Text style={styles.scanSubInstruction}>Position the QR code within the frame</Text>
 
-        {/* HIGH-FIDELITY SUCCESS CARD DISPLAY NODE */}
+        {/* 🎯 FIXED FOR HIRUNI: DYNAMIC DUAL CONDITIONAL WORKFLOW CARD NODES */}
         {scannedData && (
-          <View style={styles.successCard}>
-            <View style={styles.successIconWrapper}>
-              <Ionicons name="checkmark-circle" size={26} color="#4EA832" />
-            </View>
-            <View style={styles.successTextContainer}>
-              <Text style={styles.successTitle}>Parcel Received Successfully</Text>
-              
-              <Text style={styles.successDetailRow}>
-                <Text style={styles.detailLabel}>Parcel: </Text>
-                <Text style={styles.detailValue}>#{scannedData.id}</Text>
-              </Text>
-              
-              <Text style={styles.successDetailRow}>
-                <Text style={styles.detailLabel}>Status: </Text>
-                <Text style={styles.detailValueBold}>{scannedData.status}</Text>
-              </Text>
-              
-              <Text style={styles.successDetailRow}>
-                <Text style={styles.detailLabel}>Location: </Text>
-                <Text style={styles.detailValue}>{scannedData.location}</Text>
-              </Text>
+          <View>
+            {/* 🚨 SPECIAL CONDITION: RED ERROR PREVENTION UX BANNER IF RETURNING CARGO hold IS SCANNED */}
+            {scannedData.originalStatus === 'Returning To Sender' && (
+              <View style={styles.returnAlertBanner}>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <MaterialCommunityIcons name="alert-decagram" size={20} color="#D32F2F" />
+                  <Text style={styles.returnAlertTitle}>RETURN PROTOCOL INTERCEPT</Text>
+                </View>
+                <Text style={styles.returnAlertDesc}>
+                  This package was flagged as a 3-Day holding rule violation. Accepting this intake closes the circle, updates state parameters to 'Returned', and flags availability for the original Sender.
+                </Text>
+                {scannedData.routeDisplay && (
+                  <View style={styles.originBadgeRow}>
+                    <Ionicons name="arrow-back-circle" size={14} color="#D32F2F" />
+                    <Text style={styles.originBadgeText}>Target: Returning back to Origin Counter</Text>
+                  </View>
+                )}
+              </View>
+            )}
+
+            <View style={[styles.successCard, scannedData.originalStatus === 'Returning To Sender' && styles.successCardReturnDecor]}>
+              <View style={styles.successIconWrapper}>
+                <Ionicons 
+                  name={scannedData.originalStatus === 'Returning To Sender' ? "alert-circle" : "checkmark-circle"} 
+                  size={26} 
+                  color={scannedData.originalStatus === 'Returning To Sender' ? "#D32F2F" : "#4EA832"} 
+                />
+              </View>
+              <View style={styles.successTextContainer}>
+                <Text style={[styles.successTitle, scannedData.originalStatus === 'Returning To Sender' && { color: '#D32F2F' }]}>
+                  {scannedData.originalStatus === 'Returning To Sender' ? 'Return Cargo Logged' : 'Parcel Received Successfully'}
+                </Text>
+                
+                <Text style={styles.successDetailRow}>
+                  <Text style={styles.detailLabel}>Parcel: </Text>
+                  <Text style={styles.detailValue}>#{scannedData.id}</Text>
+                </Text>
+                
+                <Text style={styles.successDetailRow}>
+                  <Text style={styles.detailLabel}>Status: </Text>
+                  <Text style={[styles.detailValueBold, scannedData.originalStatus === 'Returning To Sender' && { color: '#D32F2F' }]}>
+                    {scannedData.status}
+                  </Text>
+                </Text>
+                
+                <Text style={styles.successDetailRow}>
+                  <Text style={styles.detailLabel}>Location: </Text>
+                  <Text style={styles.detailValue}>{scannedData.location}</Text>
+                </Text>
+              </View>
             </View>
           </View>
         )}
@@ -316,6 +360,7 @@ const styles = StyleSheet.create({
   scanSubInstruction: { fontSize: 12, color: '#666666', textAlign: 'center', marginTop: 2, marginBottom: 16 },
 
   successCard: { flexDirection: 'row', backgroundColor: '#EBF7E9', borderWidth: 1, borderColor: '#C3E6BC', borderRadius: 16, padding: 16, marginBottom: 18, alignItems: 'flex-start' },
+  successCardReturnDecor: { backgroundColor: '#FFF5F5', borderColor: '#FFCDCD' },
   successIconWrapper: { marginTop: 2 },
   successTextContainer: { flex: 1, marginLeft: 12 },
   successTitle: { fontSize: 14, fontWeight: '700', color: '#2B6A20', marginBottom: 8 },
@@ -323,6 +368,13 @@ const styles = StyleSheet.create({
   detailLabel: { fontSize: 13, color: '#555555', fontWeight: '500' },
   detailValue: { fontSize: 13, color: '#222222', fontWeight: '500' },
   detailValueBold: { fontSize: 13, color: '#222222', fontWeight: '700' },
+
+  // 🎯 NEW STYLES FOR RETURN INDICATOR LOGIC BOXES
+  returnAlertBanner: { backgroundColor: '#FFF5F5', borderWidth: 1.5, borderColor: '#D32F2F', borderRadius: 16, padding: 14, marginBottom: 12 },
+  returnAlertTitle: { color: '#D32F2F', fontSize: 13, fontWeight: '900', marginLeft: 6, letterSpacing: 0.5 },
+  returnAlertDesc: { color: '#5C0000', fontSize: 11, marginTop: 6, lineHeight: 16, fontWeight: '500' },
+  originBadgeRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8, backgroundColor: '#FFEBEE', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, alignSelf: 'flex-start' },
+  originBadgeText: { color: '#D32F2F', fontSize: 11, fontWeight: '700', marginLeft: 4 },
 
   manualEntryBlock: { width: '100%', marginBottom: 16 },
   inputLabel: { fontSize: 13, fontWeight: '600', color: '#333333', marginBottom: 6 },
