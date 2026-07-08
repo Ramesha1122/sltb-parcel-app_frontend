@@ -128,7 +128,6 @@ export default function TrackScreen() {
     setParcelData(null);
     setTimeline([]);
     setViewState('SEARCH');
-    setParcelId('');
     router.setParams({ trackingId: undefined } as any);
   };
 
@@ -136,6 +135,12 @@ export default function TrackScreen() {
     if (!dateString) return 'N/A';
     const date = new Date(dateString);
     return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  };
+
+  const formatTime = (dateString: string) => {
+    if (!dateString) return '';
+    const date = new Date(dateString);
+    return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
   };
 
   if (viewState === 'SEARCH') {
@@ -176,50 +181,54 @@ export default function TrackScreen() {
     { status: 'ARRIVED', label: 'Arrived', desc: 'Reached destination depot', icon: 'map-marker-alt', type: 'STANDARD' },
   ];
 
+  // ඩේටාබේස් එනම් (Database Enums) වලට අනුව කවුන්ටරයට බාරදුන් ඉතිහාසය පරීක්ෂා කිරීම
   const hasVisitedCounterRegistry = timeline.some(t => {
     const s = String(t.status).trim().toUpperCase();
-    return s === 'AT COUNTER' || s === 'HELD AT COUNTER' || s === 'UNCLAIMED' || s === 'RETURNED' || s === 'RETURNING TO SENDER' || s === 'RETURNED & AT COUNTER' || s === 'NOT DELIVERED';
+    return s === 'AT COUNTER' || s === 'HELD AT COUNTER' || s === 'UNCLAIMED' || s === 'EXPIRED' || s === 'RETURNED' || s === 'RETURNING TO SENDER' || s === 'RETURNED & AT COUNTER' || s === 'NOT DELIVERED' || s === 'COUNTER HANDOVER';
   });
 
+  // 🎯 FIXED FOR HIRUNI'S ENUMS: ඩේටාබේස් එකේ එන සැබෑම එනම් (Enum) ස්ටේටස් වලට අනුව රිටර්න් පයිප්ලයින් එක සක්‍රීය කිරීම
   const isReturnTriggered = upperStatus === 'RETURNED' || upperStatus === 'RETURNING TO SENDER' || upperStatus === 'RETURNED & AT COUNTER' || upperStatus === 'NOT DELIVERED' ||
-    String(parcelData?.currentLocation).toLowerCase().includes('returning') || 
-    timeline.some(t => String(t.status).toUpperCase().includes('RETURN'));
+    String(parcelData?.currentLocation).toLowerCase().includes('returning') ||
+    timeline.some(t => {
+      const s = String(t.status).toUpperCase();
+      return s.includes('RETURN') || s === 'RETURNING TO SENDER' || s === 'RETURNED & AT COUNTER';
+    });
 
-  const isConductorHandoverFailed = upperStatus === 'HELD AT COUNTER' || upperStatus === 'AT COUNTER' || upperStatus === 'UNCLAIMED' || isReturnTriggered || (upperStatus === 'DELIVERED' && hasVisitedCounterRegistry);
-  const isConductorHandoverSuccess = upperStatus === 'DELIVERED' && !isConductorHandoverFailed;
+  const isConductorDirectSuccess = upperStatus === 'DELIVERED' && !hasVisitedCounterRegistry;
+  const isConductorHandoverFailed = hasVisitedCounterRegistry || isReturnTriggered;
 
-  // Step 5: Conductor Handover Node
+  // Step 5: Conductor Handover Node Injection
   ALL_STEPS.push({
     status: 'CONDUCTOR_HANDOVER',
     label: 'Conductor Handover',
     desc: isConductorHandoverFailed ? 'Direct delivery skipped - sent to counter storage hold' : 'Direct handover from bus cargo to receiver',
-    icon: isConductorHandoverSuccess ? 'shopping-bag' : 'user-times',
-    type: isConductorHandoverFailed ? 'FAILED' : 'STANDARD'
+    icon: isConductorDirectSuccess ? 'shopping-bag' : 'user-times',
+    type: isConductorHandoverFailed ? 'FAILED' : (isConductorDirectSuccess ? 'SUCCESS' : 'STANDARD')
   });
 
   // Step 6, 7 & 8: Counter storage workflow injection path
   if (isConductorHandoverFailed) {
     ALL_STEPS.push({
-      status: 'HELD AT COUNTER',
+      status: 'AT COUNTER', // 👈 🎯 MATCHING ENUM: 'At Counter'
       label: 'At Counter',
       desc: 'Waiting at counter for pickup after office verification scan',
       icon: 'building',
       type: 'STANDARD'
     });
 
-    if (upperStatus === 'UNCLAIMED' || isReturnTriggered) {
+    if (upperStatus === 'UNCLAIMED' || upperStatus === 'EXPIRED' || isReturnTriggered) {
       ALL_STEPS.push({ 
-        status: 'UNCLAIMED', 
+        status: 'UNCLAIMED', // 👈 🎯 MATCHING ENUM: 'Unclaimed'
         label: 'Unclaimed Status', 
         desc: 'Receiver did not arrive within 3 days window limit', 
         icon: 'clock', 
         type: 'FAILED' 
       });
 
-      // 🎯 FIXED FOR HIRUNI: 'Returned & At Counter' සහ 'Not Delivered' ලොජික් ටයිම්ලයින් එකට එක් කිරීම
       if (upperStatus === 'NOT DELIVERED') {
         ALL_STEPS.push({ 
-          status: 'RETURNED & AT COUNTER', 
+          status: 'RETURNED & AT COUNTER_FINAL', 
           label: 'Returned & At Counter', 
           desc: 'Return parcel arrived back at origin counter. Holding window started.', 
           icon: 'building', 
@@ -227,7 +236,7 @@ export default function TrackScreen() {
         });
 
         ALL_STEPS.push({ 
-          status: 'NOT DELIVERED', 
+          status: 'NOT DELIVERED', // 👈 🎯 MATCHING ENUM: 'Not Delivered'
           label: 'Not Delivered (Expired)', 
           desc: 'Sender failed to claim returned parcel within 3 days. Marked as undelivered.', 
           icon: 'exclamation-triangle', 
@@ -235,40 +244,46 @@ export default function TrackScreen() {
         });
       } else if (upperStatus === 'RETURNED & AT COUNTER') {
         ALL_STEPS.push({ 
-          status: 'RETURNED & AT COUNTER', 
+          
+          status: 'RETURNED & AT COUNTER', // 👈 🎯 MATCHING ENUM: 'Returned & At Counter'
           label: 'Returned & At Counter', 
           desc: 'Return parcel successfully received back at origin counter. Awaiting sender pickup.', 
           icon: 'building', 
           type: 'RETURN_FLOW' 
         });
       } else {
+        // 🎯 FIXED FOR HIRUNI: ඩේටාබේස් එකේ එන පිරිසිදු 'RETURNING TO SENDER' හෝ 'RETURNED' එනම් අගයන් දෙකම මෙතැනට ලින්ක් කරයි.
         ALL_STEPS.push({ 
-          status: 'RETURNED', 
+          status: 'RETURNING TO SENDER', 
           label: 'Returning to Sender', 
-          desc: parcelData?.currentLocation || 'Parcel sent back onto return fleet transit bounds to origin counter location', 
+          desc: `Parcel has been returned. Please collect it from ${parcelData?.currentLocation || 'the depot'}.`, 
           icon: 'undo', 
           type: 'RETURN_FLOW' 
         });
       }
+      
     } else {
+      const isCounterSuccess = upperStatus === 'DELIVERED' || timeline.some(t => String(t.status).trim().toUpperCase() === 'COUNTER HANDOVER');
       ALL_STEPS.push({
-        status: 'DELIVERED',
+        status: 'DELIVERED', // 👈 🎯 MATCHING ENUM: 'Delivered'
         label: 'Counter Handover',
-        desc: 'Given directly or collected from office counter',
+        desc: isCounterSuccess ? 'Given directly or collected from office counter successfully ' : 'Waiting for counter pickup verification',
         icon: 'shopping-bag',
-        type: 'STANDARD'
+        type: isCounterSuccess ? 'SUCCESS' : 'STANDARD'
       });
     }
   }
 
   // DYNAMIC STEP INDEX ALIGNMENT ENGINE
   let currentStepIndex = ALL_STEPS.findIndex(s => {
-    if ((upperStatus === 'AT COUNTER' || upperStatus === 'HELD AT COUNTER') && s.status === 'HELD AT COUNTER') return true;
-    if (upperStatus === 'RETURNED & AT COUNTER' && s.status === 'RETURNED & AT COUNTER') return true;
+    if (upperStatus === 'DELIVERED' && hasVisitedCounterRegistry && s.status === 'DELIVERED') return true;
+    if (isConductorDirectSuccess && s.status === 'CONDUCTOR_HANDOVER') return true;
+    if ((upperStatus === 'AT COUNTER' || upperStatus === 'HELD AT COUNTER') && s.status === 'AT COUNTER') return true;
+    if (upperStatus === 'RETURNED & AT COUNTER' && (s.status === 'RETURNED & AT COUNTER' || s.status === 'RETURNED_AT_COUNTER_FINAL')) return true;
     if (upperStatus === 'NOT DELIVERED' && s.status === 'NOT DELIVERED') return true;
-    if (upperStatus === 'RETURNING TO SENDER' && s.status === 'RETURNED') return true;
-    if (upperStatus === 'RETURNED' && s.status === 'RETURNED') return true;
-    if (upperStatus === 'IN TRANSIT' && isReturnTriggered && s.status === 'RETURNED') return true; 
+    if (upperStatus === 'RETURNING TO SENDER' && s.status === 'RETURNING TO SENDER') return true;
+    if (upperStatus === 'RETURNED' && s.status === 'RETURNING TO SENDER') return true; // 👈 🎯 'Returned' වුණත් 'Returning to Sender' පියවර නිල්/පාට කරයි
+    if (upperStatus === 'UNCLAIMED' && s.status === 'UNCLAIMED') return true;
     return s.status === upperStatus;
   });
 
@@ -281,11 +296,10 @@ export default function TrackScreen() {
   const currentLoc = parcelData?.currentLocation || 'Depot';
   const updatedDate = parcelData?.updatedAt || parcelData?.createdAt || '';
 
-  // 🎯 DYNAMIC HEADER TOP STATUS TEXT DISPLAY FOR HIRUNI
   const getDisplayStatusText = () => {
     if (upperStatus === 'RETURNED & AT COUNTER') return 'Returned & At Counter';
     if (upperStatus === 'NOT DELIVERED') return 'Not Delivered (Expired)';
-    if (isReturnTriggered && upperStatus === 'RETURNING TO SENDER') return 'Returning to Sender';
+    if (isReturnTriggered && (upperStatus === 'RETURNING TO SENDER' || upperStatus === 'RETURNED')) return 'Returning to Sender';
     return upperStatus === 'HELD AT COUNTER' || upperStatus === 'AT COUNTER' ? 'At Counter' : rawStatus;
   };
 
@@ -369,69 +383,86 @@ export default function TrackScreen() {
           {ALL_STEPS.map((step, index) => {
             const isFailedStep = step.type === 'FAILED';
             const isReturnStep = step.type === 'RETURN_FLOW';
+            const isSuccessStep = step.type === 'SUCCESS';
             const isConductorBypass = step.status === 'CONDUCTOR_HANDOVER' && isConductorHandoverFailed;
             
-            const isCompleted = isConductorBypass ? false : index < currentStepIndex;
-            const isCurrent = isConductorBypass ? false : index === currentStepIndex;
+            const dbMatch = timeline.find(t => {
+              const s = String(t.status).trim().toUpperCase();
+              if (step.status === 'AT COUNTER' && (s === 'AT COUNTER' || s === 'HELD AT COUNTER')) return true;
+              if (step.status === 'COUNTER_HANDOVER' && s === 'COUNTER HANDOVER') return true;
+              if (step.status === 'RETURNED_AT_COUNTER_FINAL' && s === 'RETURNED & AT COUNTER') return true;
+              
+              if (step.status === 'RETURNING TO SENDER' && (s === 'RETURNING TO SENDER' || s === 'RETURNED')) return true;
+              if (step.status === 'RETURNED & AT COUNTER' && s === 'RETURNED & AT COUNTER') return true;
+              
+              return s === step.status;
+            });
+
+            const isCompleted = index <= currentStepIndex || dbMatch ? true : false;
+            const isCurrent = index === currentStepIndex;
             const isPending = index > currentStepIndex;
 
+            let iconColor = "#E5E7EB"; 
+            if (isSuccessStep && isCompleted) iconColor = "#2EB700"; 
+            else if (isFailedStep && isCompleted || isConductorBypass) iconColor = "#DC2626"; 
+            else if (isReturnStep && isCompleted) iconColor = "#E65100"; 
+            else if (isCompleted) iconColor = "#002072"; 
+
             return (
-              <View key={index} style={styles.timelineRow}>
+              <View key={`step-node-${step.status}-${index}`} style={styles.timelineRow}>
                 
                 <View style={styles.leftTimelineColumn}>
-                  {isReturnStep && (isCompleted || isCurrent) ? (
-                    <View style={styles.circleFailed}>
-                      <Ionicons name="arrow-back-circle" size={26} color="#E65100" />
-                    </View>
-                  ) : isFailedStep && (isCompleted || isCurrent) || isConductorBypass ? (
-                    <View style={styles.circleFailed}>
-                      <Ionicons name="close-circle" size={26} color="#DC2626" />
-                    </View>
-                  ) : isCompleted ? (
-                    <View style={styles.circleCompleted}>
-                      <Ionicons name="checkmark-circle" size={26} color="#002072" />
-                    </View>
-                  ) : isCurrent ? (
-                    <View style={styles.currentStepOuterCircle}>
-                      <FontAwesome5 name={step.icon === 'bus' ? 'bus' : (step.icon === 'building' ? 'building' : 'dot-circle')} size={14} color="#002072" />
-                    </View>
-                  ) : (
-                    <View style={styles.circlePending} />
-                  )}
+                  <View style={styles.circleCompleted}>
+                    <Ionicons 
+                      name={isSuccessStep && isCompleted ? "checkmark-circle" : (isFailedStep && isCompleted || isConductorBypass ? "close-circle" : "checkmark-circle")} 
+                      size={26} 
+                      color={iconColor} 
+                    />
+                  </View>
                   
                   {index !== ALL_STEPS.length - 1 && (
                     <View style={[
                       styles.verticalLine, 
                       isCompleted ? styles.lineCompleted : styles.linePending,
+                      isCompleted && { backgroundColor: iconColor },
                       (isFailedStep && (isCompleted || isCurrent) || isConductorBypass) && { backgroundColor: '#DC2626' },
-                      (isReturnStep || step.status === 'RETURNED & AT COUNTER') && (isCompleted || isCurrent) && { backgroundColor: '#E65100' }
+                      (isReturnStep || step.status === 'RETURNED & AT COUNTER' || step.status === 'RETURNED_AT_COUNTER_FINAL' || step.status === 'RETURNING TO SENDER') && (isCompleted || isCurrent) && { backgroundColor: '#E65100' },
+                      isSuccessStep && (isCompleted || isCurrent) && { backgroundColor: '#2EB700' }
                     ]} />
                   )}
                 </View>
 
                 <View style={[
                   styles.rightTimelineColumn, 
-                  isCurrent && styles.currentStepCardContainer
+                  isCurrent && styles.currentStepCardContainer,
+                  isCurrent && { borderColor: iconColor === '#E5E7EB' ? '#DCE4FF' : iconColor }
                 ]}>
                   <View style={styles.statusHeaderRow}>
                     <Text style={[
                       styles.stepLabel,
                       isCurrent && styles.textCurrent,
                       isPending && styles.textPending,
+                      isCurrent && { color: iconColor === '#E5E7EB' ? '#002072' : iconColor },
                       (isFailedStep || isConductorBypass) && { color: '#DC2626' },
-                      (isReturnStep || step.status === 'RETURNED & AT COUNTER') && (isCompleted || isCurrent) && { color: '#E65100' }
+                      (isReturnStep || step.status === 'RETURNED & AT COUNTER' || step.status === 'RETURNED_AT_COUNTER_FINAL' || step.status === 'RETURNING TO SENDER') && (isCompleted || isCurrent) && { color: '#E65100' },
+                      isSuccessStep && (isCompleted || isCurrent) && { color: '#2EB700' }
                     ]}>
                       {step.label}
                     </Text>
                     
-                    {isCurrent && !isConductorBypass && (
+                    {dbMatch && dbMatch.timestamp && (
+                      <Text style={{ fontSize: 11, color: '#6B7280', fontWeight: '600' }}>
+                        {formatTime(dbMatch.timestamp)}
+                      </Text>
+                    )}
+
+                    {isCurrent && !isConductorBypass && !dbMatch && (
                       <View style={[
                         styles.currentBadge, 
-                        isFailedStep && { backgroundColor: '#DC2626' },
-                        (isReturnStep || step.status === 'RETURNED & AT COUNTER') && { backgroundColor: '#E65100' }
+                        { backgroundColor: iconColor === '#E5E7EB' ? '#2EB700' : iconColor }
                       ]}>
                         <Text style={styles.currentBadgeText}>
-                          {step.status === 'NOT DELIVERED' ? 'Dead End' : (isReturnStep || step.status === 'RETURNED & AT COUNTER' ? 'Return Hold' : 'Current Step')}
+                          {step.status === 'NOT DELIVERED' ? 'Dead End' : (isReturnStep || step.status === 'RETURNED & AT COUNTER' || step.status === 'RETURNED_AT_COUNTER_FINAL' || step.status === 'RETURNING TO SENDER' ? 'Return Hold' : (isSuccessStep ? 'Delivered' : 'Current Step'))}
                         </Text>
                       </View>
                     )}
@@ -442,7 +473,8 @@ export default function TrackScreen() {
                     isCurrent && styles.textDescCurrent,
                     isPending && styles.textPending,
                     (isFailedStep || isConductorBypass) && { color: '#7F1D1D' },
-                    (isReturnStep || step.status === 'RETURNED & AT COUNTER') && (isCompleted || isCurrent) && { color: '#E65100', fontWeight: '500' }
+                    (isReturnStep || step.status === 'RETURNED & AT COUNTER' || step.status === 'RETURNED_AT_COUNTER_FINAL' || step.status === 'RETURNING TO SENDER') && (isCompleted || isCurrent) && { color: '#E65100', fontWeight: '500' },
+                    isSuccessStep && (isCompleted || isCurrent) && { color: '#14532D', fontWeight: '500' }
                   ]}>
                     {step.desc}
                   </Text>
@@ -567,7 +599,7 @@ const styles = StyleSheet.create({
   textCurrent: { color: '#002072', fontWeight: 'bold' },
   textDescCurrent: { color: '#374151' },
   textPending: { color: '#9CA3AF' },
-  currentBadge: { backgroundColor: '#2EB700', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
+  currentBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
   currentBadgeText: { color: 'white', fontSize: 11, fontWeight: 'bold' },
   helpCard: { backgroundColor: '#F3F4F6', borderRadius: 16, padding: 20, alignItems: 'center', marginBottom: 30 },
   helpTitle: { fontSize: 16, fontWeight: 'bold', color: '#111827' },
