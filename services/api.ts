@@ -5,7 +5,7 @@ import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // ==================== BASE URL CONFIGURATION ====================
-const BASE_URL = 'http://192.168.43.19:5000';   
+const BASE_URL = 'http://178.128.20.115:8081';   
 
 const API = axios.create({ 
   baseURL: BASE_URL,

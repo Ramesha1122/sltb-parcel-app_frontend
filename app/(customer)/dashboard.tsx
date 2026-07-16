@@ -52,7 +52,7 @@ export default function Dashboard() {
 
         const token = await AsyncStorage.getItem('userToken');
         if (token) {
-          const response = await fetch('http://192.168.43.19:5000/api/bookings/my-bookings', {
+          const response = await fetch('http://178.128.20.115:8081/api/bookings/my-bookings', {
             method: 'GET',
             headers: {
               'Authorization': `Bearer ${token}`,

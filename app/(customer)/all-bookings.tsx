@@ -41,8 +41,8 @@ export default function AllBookingsScreen() {
       const token = await AsyncStorage.getItem('userToken');
       if (!token) return;
 
-      // 🎯 NOTE: ඔයාගේ PC එකේ දැනට පවතින සැබෑ IP එක 192.168.43.19 නෙමෙයි නම්, එය මෙතනට ආදේශ කරන්න හිරුනි.
-      const response = await fetch('http://192.168.43.19:5000/api/bookings/my-bookings', {
+      // NOTE: API base address. Droplet: 178.128.20.115:8081 (see services/api.ts)
+      const response = await fetch('http://178.128.20.115:8081/api/bookings/my-bookings', {
         method: 'GET',
         headers: {
           'Authorization': `Bearer ${token}`,

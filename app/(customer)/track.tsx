@@ -45,10 +45,10 @@ export default function TrackScreen() {
 
     setLoading(true);
     try {
-      const resParcel = await fetch(`http://192.168.43.19:5000/api/parcels/details/${cleanId}`);
+      const resParcel = await fetch(`http://178.128.20.115:8081/api/parcels/details/${cleanId}`);
       const parcel = await resParcel.json();
       
-      const resTimeline = await fetch(`http://192.168.43.19:5000/api/parcels/timeline/${cleanId}`);
+      const resTimeline = await fetch(`http://178.128.20.115:8081/api/parcels/timeline/${cleanId}`);
       let timelineData = [];
       
       if (resTimeline.ok) {
@@ -97,7 +97,7 @@ export default function TrackScreen() {
     }
     setSupportSubmitting(true);
     try {
-      const response = await fetch('http://192.168.43.19:5000/api/support/submit', {
+      const response = await fetch('http://178.128.20.115:8081/api/support/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

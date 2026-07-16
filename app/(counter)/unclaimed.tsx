@@ -79,7 +79,7 @@ export default function UnclaimedParcelsScreen() {
         endpoint = `unclaimed-registry?depot=${encodeURIComponent(assignedDepot)}&type=returned`;
       }
 
-      const response = await fetch(`http://192.168.43.19:5000/api/parcels/${endpoint}`, {
+      const response = await fetch(`http://178.128.20.115:8081/api/parcels/${endpoint}`, {
         method: 'GET',
         headers: {
           'Authorization': `Bearer ${token}`,

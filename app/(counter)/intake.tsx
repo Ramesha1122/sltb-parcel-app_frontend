@@ -54,7 +54,7 @@ export default function ParcelIntakeScreen() {
         const token = await AsyncStorage.getItem('userToken');
         const assignedDepot = userString ? JSON.parse(userString).depot || 'Matara Depot' : 'Matara Depot';
         
-        const response = await fetch(`http://192.168.43.19:5000/api/parcels/counter-dashboard?depot=${encodeURIComponent(assignedDepot)}`, {
+        const response = await fetch(`http://178.128.20.115:8081/api/parcels/counter-dashboard?depot=${encodeURIComponent(assignedDepot)}`, {
           method: 'GET',
           headers: { 'Authorization': `Bearer ${token}` }
         });
@@ -112,7 +112,7 @@ export default function ParcelIntakeScreen() {
     try {
       const token = await AsyncStorage.getItem('userToken');
 
-      const response = await fetch('http://192.168.43.19:5000/api/parcels/scan-receive', {
+      const response = await fetch('http://178.128.20.115:8081/api/parcels/scan-receive', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`, 

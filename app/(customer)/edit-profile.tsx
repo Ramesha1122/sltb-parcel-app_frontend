@@ -54,7 +54,7 @@ export default function EditProfileScreen() {
           return;
         }
 
-        const response = await fetch('http://192.168.43.19:5000/api/auth/profile', {
+        const response = await fetch('http://178.128.20.115:8081/api/auth/profile', {
           method: 'GET',
           headers: {
             'Authorization': `Bearer ${token}`,
@@ -136,7 +136,7 @@ export default function EditProfileScreen() {
 
       console.log("Sending Profile Update Request...");
 
-      const response = await fetch('http://192.168.43.19:5000/api/auth/profile/update', {
+      const response = await fetch('http://178.128.20.115:8081/api/auth/profile/update', {
         method: 'PUT',
         headers: {
           'Authorization': `Bearer ${token}`,

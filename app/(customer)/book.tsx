@@ -99,13 +99,13 @@ export default function BookParcelScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // IP configuration server pipeline node corridor
-  const SERVER_IP = '192.168.43.19';
+  const SERVER_IP = '178.128.20.115';
 
   // 🎯 DATE-WISE FETCH METHOD UTILITY
   const fetchBusesBySpecificDate = async (targetDate: string, currentRouteId?: string, silent?: boolean) => {
     try {
       if (!silent) setIsLoading(true);
-      const busResponse = await fetch(`http://${SERVER_IP}:5000/api/bookings/buses/all?date=${targetDate}`);
+      const busResponse = await fetch(`http://${SERVER_IP}:8081/api/bookings/buses/all?date=${targetDate}`);
       const busData = await busResponse.json();
       
       if (busResponse.ok) {
@@ -126,7 +126,7 @@ export default function BookParcelScreen() {
   useEffect(() => {
     const fetchInitialData = async () => {
       try {
-        const routeResponse = await fetch(`http://${SERVER_IP}:5000/api/routes/all`);
+        const routeResponse = await fetch(`http://${SERVER_IP}:8081/api/routes/all`);
         const routeData = await routeResponse.json();
         if (routeResponse.ok) setRoutes(routeData);
 
@@ -294,7 +294,7 @@ export default function BookParcelScreen() {
     };
 
     try {
-      const response = await fetch(`http://${SERVER_IP}:5000/api/bookings/create`, {
+      const response = await fetch(`http://${SERVER_IP}:8081/api/bookings/create`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(jointPayload)

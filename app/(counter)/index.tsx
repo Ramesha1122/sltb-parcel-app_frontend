@@ -53,7 +53,7 @@ export default function CounterDashboardScreen() {
       console.log(`📡 Fetching LIVE Dashboard Metrics for Verified Workspace: ${assignedDepot}`);
 
       // 🎯 FIXED FOR HIRUNI: Injects Authorization header perfectly for protected dashboard endpoint
-      const response = await fetch(`http://192.168.43.19:5000/api/parcels/counter-dashboard?depot=${encodeURIComponent(assignedDepot)}`, {
+      const response = await fetch(`http://178.128.20.115:8081/api/parcels/counter-dashboard?depot=${encodeURIComponent(assignedDepot)}`, {
         method: 'GET',
         headers: {
           'Authorization': `Bearer ${token}`,

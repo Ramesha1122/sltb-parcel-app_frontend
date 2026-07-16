@@ -44,7 +44,7 @@ export default function ContactUsScreen() {
 
     setSubmitting(true);
     try {
-      const response = await fetch('http://192.168.43.19:5000/api/support/submit', {
+      const response = await fetch('http://178.128.20.115:8081/api/support/submit', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

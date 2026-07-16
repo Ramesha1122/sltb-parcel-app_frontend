@@ -54,7 +54,7 @@ export default function NotificationScreen() {
     if (!currentUid || !currentToken) return;
 
     try {
-      const response = await fetch(`http://192.168.43.19:5000/api/notifications/user/${currentUid}`, {
+      const response = await fetch(`http://178.128.20.115:8081/api/notifications/user/${currentUid}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -86,7 +86,7 @@ export default function NotificationScreen() {
     if (isRead || !token) return;
 
     try {
-      const response = await fetch(`http://192.168.43.19:5000/api/notifications/read/${id}`, {
+      const response = await fetch(`http://178.128.20.115:8081/api/notifications/read/${id}`, {
         method: 'PATCH',
         headers: {
           'Authorization': `Bearer ${token}` // 🔒 Protected Route නිසා මෙතනටත් Token අවශ්‍ය වේ

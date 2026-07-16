@@ -33,8 +33,8 @@ export default function AllParcelsScreen() {
       setLoading(true);
       const token = await AsyncStorage.getItem('userToken');
       
-      // 🎯 NOTE: ඔයාගේ PC එකේ දැනට පවතින සැබෑ IP එක 192.168.43.19 නෙමෙයි නම්, එය මෙතනට ආදේශ කරන්න!
-      const response = await fetch('http://192.168.43.19:5000/api/parcels/conductor-list', {
+      // NOTE: API base address. Droplet: 178.128.20.115:8081 (see services/api.ts)
+      const response = await fetch('http://178.128.20.115:8081/api/parcels/conductor-list', {
         method: 'GET',
         headers: {
           'Authorization': `Bearer ${token}`,

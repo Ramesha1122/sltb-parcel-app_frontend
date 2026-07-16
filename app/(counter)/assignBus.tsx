@@ -50,7 +50,7 @@ export default function AssignReturnBusScreen() {
         
         // 🎯 FIXED: API එකට පාස් කරන්නේ අනිත් පැත්තට හැරුණු ඩිපෝ දෙක (returnOrigin සහ returnDestination)
         const response = await fetch(
-          `http://192.168.43.19:5000/api/parcels/return-buses?origin=${encodeURIComponent(returnOrigin)}&destination=${encodeURIComponent(returnDestination)}`,
+          `http://178.128.20.115:8081/api/parcels/return-buses?origin=${encodeURIComponent(returnOrigin)}&destination=${encodeURIComponent(returnDestination)}`,
           {
             headers: { 'Authorization': `Bearer ${token}` }
           }
@@ -77,7 +77,7 @@ export default function AssignReturnBusScreen() {
     try {
       setSubmitting(true);
       const token = await AsyncStorage.getItem('userToken');
-      const response = await fetch('http://192.168.43.19:5000/api/parcels/bulk-return', {
+      const response = await fetch('http://178.128.20.115:8081/api/parcels/bulk-return', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
