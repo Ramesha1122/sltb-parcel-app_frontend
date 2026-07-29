@@ -44,10 +44,10 @@ export default function ConductorDashboard() {
       const data = response.data;
       
       if (data && data.success) {
-        setTripData(data.trip);
+        setTripData(data.trip); // 🎯 FIXED: අලුත් trip object payload එක කෙලින්ම සෙට් කිරීම
         setIsOnline(true);
 
-        // 🎯 FIXED: බැක්එන්ඩ් එකෙන් ලැබෙන ස්ටේටස් එක අපේ ලෝකල් ස්ටේට් එකට සින්ක් කිරීම
+        // 🎯 FIXED: බැක්එන්ඩ් එකෙන් ලැබෙන සැබෑ ස්ටේටස් එක ලෝකල් ස්ටේට් එකට සින්ක් කිරීම
         const serverStatus = String(data.trip?.status).trim().toUpperCase();
         setActiveTripStatus(serverStatus);
 
@@ -67,10 +67,13 @@ export default function ConductorDashboard() {
         route: 'Route Matching In Progress',
         loadedParcels: 0,
         totalParcels: 0,
+        remainingParcels: 0, 
         totalWeight: '0.0 kg',
         departureTime: '--:--',
+        status: 'Idle',
         currentStop: 'Origin Depot',
-        status: 'Idle'
+        origin: 'Origin',
+        destination: 'Destination'
       });
     } finally {
       setLoading(false);
@@ -84,7 +87,6 @@ export default function ConductorDashboard() {
       const response = await API.put('/api/bookings/conductor/start-trip');
       
       if (response.data.success) {
-        // 🎯 FIXED: සර්වර් ප්‍රමාදයන් මඟහැර ක්ෂණිකවම බටන් එක CLOSE TRIP කිරීමට ස්ටේට් එක මාරු කරයි!
         setActiveTripStatus('IN TRANSIT');
         Alert.alert("🚀 SLTB Support", response.data.message || "Trip started successfully!");
         await fetchConductorData(); 
@@ -103,7 +105,6 @@ export default function ConductorDashboard() {
       setLoading(true);
       const response = await API.put('/api/bookings/conductor/close-trip');
       if (response.data.success) {
-        // 🎯 FIXED: ක්ෂණිකවම බටන් එක ලොක් කර ඩෙලිවරි ස්කෑනර් එක Unlock කිරීමට ස්ටේට් එක මාරු කරයි!
         setActiveTripStatus('DELIVERED');
         Alert.alert("🏁 Destination Reached", "Trip concluded! All parcels shifted to ARRIVED status. Handover scanning is now enabled.");
         await fetchConductorData(); 
@@ -116,9 +117,8 @@ export default function ConductorDashboard() {
     }
   };
 
-  // 🔐 INTERACTIVE GATEKEEPER NAVIGATION GUARD - FIXED FOR HIRUNI
+  // 🔐 INTERACTIVE GATEKEEPER NAVIGATION GUARD
   const handleDeliveryNavigationGuard = () => {
-    // 🎯 FIXED: සර්වර් එක වෙනුවට අපේ ලෝකල් ස්ටේට් එක චෙක් කර ගේට් එක පාලනය කරයි
     if (activeTripStatus === 'IN TRANSIT' || activeTripStatus === 'IN BUS CARGO') {
       Alert.alert(
         "Handover Gate Locked 🔒",
@@ -143,21 +143,22 @@ export default function ConductorDashboard() {
     );
   }
 
-  const loaded = tripData?.loadedParcels !== undefined ? Number(tripData.loadedParcels) : 0;
-  const total = tripData?.totalParcels !== undefined ? Number(tripData.totalParcels) : 0;
-  const remaining = total - loaded >= 0 ? total - loaded : 0;
-  const progressPercent = total > 0 ? Math.round((loaded / total) * 100) : 0;
+  // 📊 FIXED FOR HIRUNI: සැබෑ ලෙස පටවපු ප්‍රමාණය 0/5, 1/5 ලෙස ලස්සනට වැඩ කරන Math Logic එක
+  const total = tripData?.totalParcels !== undefined ? Number(tripData.totalParcels) : 0; // අද දවසේ Assign කළ මුළු ගණන (උදා: 5)
+  const loaded = tripData?.loadedParcels !== undefined ? Number(tripData.loadedParcels) : 0; // 🎯 සැබෑ ලෙස QR Scan කර බස් රථයට පැටවූ ප්‍රමාණය (මුලින්ම 0 වේ!)
+  const remaining = tripData?.remainingParcels !== undefined ? Number(tripData.remainingParcels) : 0; // 🎯 තවම ස්කෑන් කරන්න ඉතිරි ප්‍රමාණය (මුලින්ම 5 වේ!)
+  
+  const progressPercent = total > 0 ? Math.round((loaded / total) * 100) : 0; // 🎯 0% සිට නිවැරදිව පිරීගෙන යයි!
 
   const currentHour = new Date().getHours();
   const greetingText = currentHour < 12 ? 'Good Morning' : currentHour < 17 ? 'Good Afternoon' : 'Good Evening';
 
-  // 🎯 FIXED FOR HIRUNI: 'Delivered' සහ 'In Bus Cargo' තත්ත්වයන්ද නිවැරදිව වර්ණ ගැන්වීමට සින්ක් කරන ලදී
   const getStatusTagColor = (status: string) => {
     const cleanStatus = String(status).trim().toUpperCase();
     if (cleanStatus === 'IN TRANSIT' || cleanStatus === 'IN BUS CARGO') return '#7A0000';
     if (cleanStatus === 'ARRIVED' || cleanStatus === 'DELIVERED' || cleanStatus === 'READY') return '#16A34A';
     if (cleanStatus === 'PENDING') return '#FBBF24';
-    return '#9CA3AF'; // Default Idle
+    return '#9CA3AF'; 
   };
 
   return (
@@ -186,7 +187,9 @@ export default function ConductorDashboard() {
           <View style={styles.cardHeaderRow}>
             <View style={{ flex: 0.7 }}>
               <Text style={styles.metaLabel}>Current Route</Text>
-              <Text style={styles.routeText}>{tripData?.route || 'No Route Assigned'}</Text>
+              <Text style={styles.routeText}>
+                {tripData?.origin && tripData?.destination ? `${tripData.origin} ➔ ${tripData.destination}` : tripData?.route || 'No Route Assigned'}
+              </Text>
             </View>
             <View style={[styles.inTransitTag, { backgroundColor: getStatusTagColor(activeTripStatus) }]}>
               <Text style={[styles.inTransitTagText, { color: '#FFFFFF' }]}>
@@ -214,6 +217,7 @@ export default function ConductorDashboard() {
               </View>
               <View>
                 <Text style={styles.metaLabelSmall}>Loaded</Text>
+                {/* 🎯 FIXED: `0/5` ලෙස ලස්සනට පෙන්වයි */}
                 <Text style={styles.metricValueBold}>{loaded}/{total}</Text>
               </View>
             </View>
@@ -224,6 +228,7 @@ export default function ConductorDashboard() {
               </View>
               <View>
                 <Text style={styles.metaLabelSmall}>Remaining</Text>
+                {/* 🎯 FIXED: ඉතිරි ගණන (5) ලෙස ලස්සනට පෙන්වයි */}
                 <Text style={styles.metricValueBold}>{remaining}</Text>
               </View>
             </View>
@@ -316,7 +321,6 @@ export default function ConductorDashboard() {
             <Text style={styles.manifestValueText}>{tripData?.currentStop || 'Origin Depot'}</Text>
           </View>
 
-          {/* 🎯 FIXED FOR HIRUNI: In Bus Cargo සහ In Transit තත්ත්වයන් දෙකේදීම Close Trip පෙන්වන Dynamic Switcher එක */}
           {activeTripStatus === 'IN TRANSIT' || activeTripStatus === 'IN BUS CARGO' ? (
             <TouchableOpacity 
               style={[styles.manageTripButton, { backgroundColor: '#16A34A' }]} 

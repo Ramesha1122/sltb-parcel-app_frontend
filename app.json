@@ -17,7 +17,9 @@
         "foregroundImage": "./assets/images/sltb-logo.png"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.ramesha1122.sltbparcel",
+      "usesCleartextTraffic": true
     },
     "web": {
       "output": "static",
@@ -40,6 +42,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "2ca70f0a-48f5-45a4-8eee-ad3ecd49d3c3"
+      }
     }
   }
 }
